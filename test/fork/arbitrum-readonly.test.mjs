@@ -1,6 +1,6 @@
-const { expect } = require("chai");
-const { ethers } = require("hardhat");
-const { Interface } = require("ethers");
+import { expect } from "chai";
+import { network } from "hardhat";
+const { ethers } = await network.create();
 
 describe("Arbitrum One fork: read-only venue checks", function () {
   it("forks chain 42161 and confirms Balancer Vault fee view", async function () {

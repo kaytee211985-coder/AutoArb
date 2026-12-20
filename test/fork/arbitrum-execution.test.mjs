@@ -1,5 +1,6 @@
-const { expect } = require("chai");
-const { ethers } = require("hardhat");
+import { expect } from "chai";
+import { network } from "hardhat";
+const { ethers } = await network.create();
 
 const WETH = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
 const VAULT = "0xBA12222222228d8Ba445958a75a0704d566BF2C8";
