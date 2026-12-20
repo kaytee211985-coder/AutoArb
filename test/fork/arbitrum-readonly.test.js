@@ -6,8 +6,11 @@ describe("Arbitrum One fork: read-only venue checks", function () {
   it("forks chain 42161 and confirms Balancer Vault fee view", async function () {
     const network = await ethers.provider.getNetwork();
     expect(network.chainId).to.equal(42161n);
-    const vault = new ethers.Contract("0xBA12222222228d8Ba445958a75a0704d566BF2C8", ["function getFlashLoanFeePercentage() view returns (uint256)"], ethers.provider);
-    const fee = await vault.getFlashLoanFeePercentage();
+    const vault = new ethers.Contract("0xBA12222222228d8Ba445958a75a0704d566BF2C8", ["function getProtocolFeesCollector() view returns (address)"], ethers.provider);
+    const collectorAddress = await vault.getProtocolFeesCollector();
+    expect(collectorAddress).not.to.equal(ethers.ZeroAddress);
+    const collector = new ethers.Contract(collectorAddress, ["function getFlashLoanFeePercentage() view returns (uint256)"], ethers.provider);
+    const fee = await collector.getFlashLoanFeePercentage();
     expect(fee).to.be.gte(0n);
     expect(fee).to.be.lte(10n ** 18n);
   });
