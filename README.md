@@ -10,7 +10,7 @@ The registry is in `config/dexes.arbitrum.json`.
 |---|---|---|
 | Uniswap V3 | Enabled | V3 QuoterV2 quote adapter; SwapRouter02 address |
 | Camelot V3 | Enabled | Algebra-style quote adapter; Camelot V3 router |
-| Ramses V3 | Enabled | V3 QuoterV2 quote adapter; Ramses V3 router |
+| Ramses V3 | Disabled | Candidate router does not match the configured Uniswap SwapRouter02 selector; requires its own verified adapter |
 | Uniswap V4 | Disabled | Separate PoolManager/unlock/callback execution adapter required |
 | SushiSwap V3 | Disabled | Router/quoter deployment addresses need primary-source verification |
 | SushiSwap V2 | Disabled | Deployment addresses and V2 adapter need verification |
@@ -25,7 +25,7 @@ Official deployment references:
 
 ## Quote scanner
 
-The scanner compares a buy quote on one venue with a reverse sell quote on another venue for the same configured pair. It reports **gross quote candidates only**. It does not deduct gas, Balancer flash-loan fees, MEV costs, price impact beyond the quoter result, or execution failure risk. A positive quote is not a profitable trade signal.
+The scanner compares buy quotes on Uniswap V3 and Camelot V3 with reverse sell quotes on the other venue. It estimates gas using a configurable gas-unit reserve, reads the Balancer flash-loan fee from the Vault's ProtocolFeesCollector, applies a configurable slippage reserve, and reports estimated net WETH-denominated returns. This is still an estimate: the gas reserve is not a route-specific `eth_estimateGas`, and MEV, price movement, actual execution failure and quote staleness are not fully modeled.
 
 Setup with Node.js 20+:
 
@@ -48,11 +48,11 @@ The scanner requires `ARB_RPC_URL`, verifies chain ID 42161, and checks router/q
 
 - `contracts/AutoArb.sol` is an unaudited executor draft, not approved for mainnet funds.
 - The scanner estimates gas from a configurable gas-unit reserve and live RPC gas price, reads Balancer's on-chain flash-loan fee percentage, applies a configurable slippage reserve, and reports estimated net WETH-denominated returns. This is not transaction simulation; MEV, price movement and execution failure remain unmodeled.
-- The executor's router interfaces must be verified against each selected deployment before any integration is enabled for execution.
+- Uniswap V3 and Camelot V3 forward/reverse quote calls and deployed `exactInputSingle` selectors passed read-only Arbitrum RPC checks. Camelot's router `factory()` and `WNativeToken()` bindings also matched. This confirms the published interfaces and quote path, not a completed real-router arbitrage.
 - The `LIVE_TRADING_ENABLED` setting remains false by default.
 - No contract deployment or trade transaction is performed by this setup.
 
-Before live use: compile, unit test, fork test against Arbitrum state, validate each router ABI/address and token behavior, add net-profit/gas/flash-fee checks, perform independent security review, deploy only with explicit owner authorization, and test emergency pause/recovery. Keep private keys in a local secret store or dedicated runtime environment; never commit or paste them into chat.
+Latest CI run `50602005515` passed unit tests, Solidity compilation, bidirectional Uniswap/Camelot RPC quote checks, and 14 Arbitrum fork tests. The fork suite deploys the executor in a fork and completes a Balancer flash-loan round trip using controlled mock swap routers; it is not a real Uniswap/Camelot route execution test. Remaining release blockers: dependency audit findings, full real-router fork execution, expanded token/callback tests, and independent external security audit. Deploy only with explicit authorization, and test emergency pause/recovery. Keep private keys in a local secret store or dedicated runtime environment; never commit or paste them into chat.
 
 **No profit is guaranteed.** Arbitrage can lose funds through gas, slippage, MEV, liquidity changes, RPC delay, token behavior, contract bugs and failed transactions.
 
