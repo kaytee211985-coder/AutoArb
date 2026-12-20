@@ -6,12 +6,12 @@
 
 ## Latest CI evidence
 
-- GitHub Actions run `50602005515` completed successfully for commit `88ce0218ce8b3ee77988347f389a20330c89df53`.
+- GitHub Actions run `50602294788` completed successfully for commit `fd63e073cdf6fb266d4d5d082c263c96a6cf4ca9`.
 - Unit tests: 10 passed.
 - Solidity compilation: passed (12 Solidity files).
 - Arbitrum One live RPC venue verification: Uniswap V3 and Camelot V3 passed forward and reverse WETH/USDC quotes and router selector checks.
-- Arbitrum fork tests: 14 passed, including the simulated Balancer flash-loan round trip.
-- Dependency audit remains a separate failing/non-blocking job and is not considered resolved.
+- Arbitrum fork tests: 18 passed, including the simulated Balancer flash-loan round trip, pause/allowlist/loan-cap guards and zero-output failure.
+- Dependency audit remains a separate failing/non-blocking job: 51 total advisories, including 9 high severity. It is not considered resolved; a separate Hardhat 3 migration PR is in progress.
 
 ## Changes made in this review pass
 
