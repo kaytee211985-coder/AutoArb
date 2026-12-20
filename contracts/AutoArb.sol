@@ -78,8 +78,7 @@ contract AutoArb is IFlashLoanRecipient {
         require(address(tokens[0]) == trade.tokenIn && amounts[0] == trade.amount, "LOAN_MISMATCH");
         require(block.timestamp <= trade.deadline, "EXPIRED");
 
-        _swapBuy(trade);
-        uint256 intermediate = IERC20(trade.tokenOut).balanceOf(address(this));
+        uint256 intermediate = _swapBuy(trade);
         require(intermediate > 0, "NO_INTERMEDIATE_OUTPUT");
         _swapSell(trade, intermediate);
 
@@ -92,13 +91,15 @@ contract AutoArb is IFlashLoanRecipient {
         emit ArbitrageExecuted(trade.tokenIn, amounts[0], feeAmounts[0], profit);
     }
 
-    function _swapBuy(Trade memory t) internal {
+    function _swapBuy(Trade memory t) internal returns (uint256 amountOut) {
+        uint256 balanceBefore = IERC20(t.tokenOut).balanceOf(address(this));
         _safeApprove(t.tokenIn, t.routerBuy, t.amount);
         if (t.buyOnAlgebra) {
             IAlgebraRouter(t.routerBuy).exactInputSingle(IAlgebraRouter.ExactInputSingleParams(t.tokenIn,t.tokenOut,address(this),t.deadline,t.amount,1,0));
         } else {
             IUniswapV3Router(t.routerBuy).exactInputSingle(IUniswapV3Router.ExactInputSingleParams(t.tokenIn,t.tokenOut,t.buyFee,address(this),t.deadline,t.amount,1,0));
         }
+        amountOut = IERC20(t.tokenOut).balanceOf(address(this)) - balanceBefore;
     }
     function _swapSell(Trade memory t, uint256 amountIn) internal {
         _safeApprove(t.tokenOut, t.routerSell, amountIn);
