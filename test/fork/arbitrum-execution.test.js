@@ -38,13 +38,13 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
   });
 
   it("deploys executor and completes a simulated two-router Balancer round trip", async function () {
-    const { owner, executor, buy, sell, weth } = await deployFixture(ethers.parseEther("0.001"));
-    const before = await weth.balanceOf(owner.address);
+    const { owner, executor, intermediate, buy, sell, weth } = await deployFixture(ethers.parseEther("0.001"));
+    const ownerBalanceBefore = await weth.balanceOf(owner.address);
     const block = await ethers.provider.getBlock("latest");
     const amount = ethers.parseEther("0.01");
-    const trade = {
+    await expect(executor.executeTrade({
       tokenIn: WETH,
-      tokenOut: await (await ethers.getContractFactory("MockMintableToken")).attach(await (await ethers.getContractAt("MockMintableToken", await (await ethers.getContractFactory("MockMintableToken")).deploy()).getAddress())).getAddress().catch(()=>ethers.ZeroAddress),
+      tokenOut: await intermediate.getAddress(),
       routerBuy: await buy.getAddress(),
       routerSell: await sell.getAddress(),
       buyFee: 3000,
@@ -57,13 +57,34 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
       minBuyAmountOut: amount * 1000n,
       minSellAmountOut: amount + ethers.parseEther("0.0005"),
       balanceBefore: 0n
-    };
-    // Use the intermediate token deployed in this fixture.
-    const token = await ethers.getContractAt("MockMintableToken", await (async () => {
-      const logs = await executor.deploymentTransaction().wait();
-      return logs.contractAddress;
-    })()).catch(() => null);
-    expect(token).to.equal(null);
-    await expect(executor.executeTrade(trade)).to.be.reverted;
+    })).to.emit(executor, "ArbitrageExecuted");
+    expect(await weth.balanceOf(owner.address)).to.be.gt(ownerBalanceBefore);
+  });
+
+  it("rejects a non-Balancer callback caller", async function () {
+    const { executor } = await deployFixture(ethers.parseEther("0.001"));
+    await expect(executor.receiveFlashLoan([], [], [], "0x")).to.be.revertedWith("NOT_BALANCER");
+  });
+
+  it("reverts atomically when the second leg cannot meet its minimum output", async function () {
+    const { executor, intermediate, buy, sell } = await deployFixture(0n);
+    const block = await ethers.provider.getBlock("latest");
+    const amount = ethers.parseEther("0.01");
+    await expect(executor.executeTrade({
+      tokenIn: WETH,
+      tokenOut: await intermediate.getAddress(),
+      routerBuy: await buy.getAddress(),
+      routerSell: await sell.getAddress(),
+      buyFee: 3000,
+      sellFee: 500,
+      buyOnAlgebra: false,
+      sellOnAlgebra: false,
+      amount,
+      minProfit: ethers.parseEther("0.0005"),
+      deadline: BigInt(block.timestamp + 120),
+      minBuyAmountOut: amount * 1000n,
+      minSellAmountOut: amount + ethers.parseEther("0.0005"),
+      balanceBefore: 0n
+    })).to.be.revertedWith("MOCK_MIN_OUT");
   });
 });
