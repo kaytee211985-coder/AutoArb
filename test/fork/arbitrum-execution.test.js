@@ -168,7 +168,7 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
   it("rejects a zero-output first swap", async function () {
     const fixture = await deployFixture(ethers.parseEther("0.001"));
     await fixture.buy.setForceZeroOutput(true);
-    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("NO_INTERMEDIATE_OUTPUT");
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("BUY_MIN_OUT_NOT_MET");
   });
 
   it("rejects an expired trade deadline", async function () {
