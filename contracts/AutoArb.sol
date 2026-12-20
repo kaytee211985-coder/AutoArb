@@ -5,8 +5,9 @@ import {IVault} from "@balancer-labs/v2-interfaces/contracts/vault/IVault.sol";
 import {IFlashLoanRecipient} from "@balancer-labs/v2-interfaces/contracts/vault/IFlashLoanRecipient.sol";
 import {IERC20} from "@balancer-labs/v2-interfaces/contracts/solidity-utils/openzeppelin/IERC20.sol";
 
-interface IUniswapV3Router {
-    struct ExactInputSingleParams { address tokenIn; address tokenOut; uint24 fee; address recipient; uint256 deadline; uint256 amountIn; uint256 amountOutMinimum; uint160 sqrtPriceLimitX96; }
+interface IUniswapV3Router02 {
+    // SwapRouter02 exactInputSingle tuple has no deadline field; enforce deadline in executor before calling.
+    struct ExactInputSingleParams { address tokenIn; address tokenOut; uint24 fee; address recipient; uint256 amountIn; uint256 amountOutMinimum; uint160 sqrtPriceLimitX96; }
     function exactInputSingle(ExactInputSingleParams calldata params) external payable returns (uint256);
 }
 interface IAlgebraRouter {
@@ -27,7 +28,7 @@ contract AutoArb is IFlashLoanRecipient {
     struct Trade {
         address tokenIn; address tokenOut; address routerBuy; address routerSell;
         uint24 buyFee; uint24 sellFee; bool buyOnAlgebra; bool sellOnAlgebra;
-        uint256 amount; uint256 minProfit; uint256 deadline; uint256 balanceBefore;
+        uint256 amount; uint256 minProfit; uint256 deadline; uint256 minBuyAmountOut; uint256 minSellAmountOut; uint256 balanceBefore;
     }
 
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
@@ -67,6 +68,7 @@ contract AutoArb is IFlashLoanRecipient {
         require(trade.routerBuy != trade.routerSell, "SAME_ROUTER");
         require(approvedRouter[trade.routerBuy] && approvedRouter[trade.routerSell], "ROUTER_NOT_APPROVED");
         require(trade.amount > 0 && trade.minProfit > 0, "ZERO_AMOUNT_OR_PROFIT");
+        require(trade.minBuyAmountOut > 0 && trade.minSellAmountOut > 0, "ZERO_MIN_OUTPUT");
         require(maxLoanAmount[trade.tokenIn] > 0 && trade.amount <= maxLoanAmount[trade.tokenIn], "LOAN_LIMIT");
         require(trade.deadline >= block.timestamp && trade.deadline <= block.timestamp + 120, "BAD_DEADLINE");
 
@@ -103,18 +105,18 @@ contract AutoArb is IFlashLoanRecipient {
         uint256 balanceBefore = IERC20(t.tokenOut).balanceOf(address(this));
         _safeApprove(t.tokenIn, t.routerBuy, t.amount);
         if (t.buyOnAlgebra) {
-            IAlgebraRouter(t.routerBuy).exactInputSingle(IAlgebraRouter.ExactInputSingleParams(t.tokenIn,t.tokenOut,address(this),t.deadline,t.amount,1,0));
+            IAlgebraRouter(t.routerBuy).exactInputSingle(IAlgebraRouter.ExactInputSingleParams(t.tokenIn,t.tokenOut,address(this),t.deadline,t.amount,t.minBuyAmountOut,0));
         } else {
-            IUniswapV3Router(t.routerBuy).exactInputSingle(IUniswapV3Router.ExactInputSingleParams(t.tokenIn,t.tokenOut,t.buyFee,address(this),t.deadline,t.amount,1,0));
+            IUniswapV3Router02(t.routerBuy).exactInputSingle(IUniswapV3Router02.ExactInputSingleParams(t.tokenIn,t.tokenOut,t.buyFee,address(this),t.amount,t.minBuyAmountOut,0));
         }
         amountOut = IERC20(t.tokenOut).balanceOf(address(this)) - balanceBefore;
     }
     function _swapSell(Trade memory t, uint256 amountIn) internal {
         _safeApprove(t.tokenOut, t.routerSell, amountIn);
         if (t.sellOnAlgebra) {
-            IAlgebraRouter(t.routerSell).exactInputSingle(IAlgebraRouter.ExactInputSingleParams(t.tokenOut,t.tokenIn,address(this),t.deadline,amountIn,1,0));
+            IAlgebraRouter(t.routerSell).exactInputSingle(IAlgebraRouter.ExactInputSingleParams(t.tokenOut,t.tokenIn,address(this),t.deadline,amountIn,t.minSellAmountOut,0));
         } else {
-            IUniswapV3Router(t.routerSell).exactInputSingle(IUniswapV3Router.ExactInputSingleParams(t.tokenOut,t.tokenIn,t.sellFee,address(this),t.deadline,amountIn,1,0));
+            IUniswapV3Router02(t.routerSell).exactInputSingle(IUniswapV3Router02.ExactInputSingleParams(t.tokenOut,t.tokenIn,t.sellFee,address(this),amountIn,t.minSellAmountOut,0));
         }
     }
 
