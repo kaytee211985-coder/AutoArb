@@ -1,0 +1,28 @@
+import "dotenv/config";
+import { defineConfig } from "hardhat/config";
+import hardhatToolboxMochaEthers from "@nomicfoundation/hardhat-toolbox-mocha-ethers";
+
+const rpcUrl = process.env.ARB_RPC_URL ?? "https://arb-mainnet.g.alchemy.com/public";
+
+export default defineConfig({
+  plugins: [hardhatToolboxMochaEthers],
+  solidity: {
+    version: "0.8.24",
+    settings: { optimizer: { enabled: true, runs: 300 } }
+  },
+  networks: {
+    arbitrumFork: {
+      type: "edr-simulated",
+      chainType: "generic",
+      chainId: 42161,
+      forking: { url: rpcUrl }
+    },
+    arbitrumOne: {
+      type: "http",
+      chainType: "generic",
+      chainId: 42161,
+      url: rpcUrl,
+      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : []
+    }
+  }
+});
