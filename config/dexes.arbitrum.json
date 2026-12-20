@@ -15,22 +15,24 @@
     {
       "id": "camelot-v3",
       "name": "Camelot V3",
-      "enabled": true,
+      "enabled": false,
       "adapter": "algebra-v1-quoter",
       "factory": "0x1a3c9B1d2F0529D97f2afC5136Cc23e58f1FD35B",
       "router": "0x1F721E2E82F6676FCE4eA07A5958cF098D339e18",
       "quoter": "0x0Fc73040b26E9bC8514fA028D998E73A254Fa76E",
-      "source": "https://docs.camelot.exchange/contracts/arbitrum/one-mainnet/"
+      "source": "https://docs.camelot.exchange/contracts/arbitrum/one-mainnet/",
+      "reason": "Disabled pending successful live Arbitrum RPC ABI and execution-compatibility verification."
     },
     {
       "id": "ramses-v3",
       "name": "Ramses V3",
-      "enabled": true,
+      "enabled": false,
       "adapter": "uniswap-v3-quoter-v2",
       "factory": "0xd0019e86edB35E1fedaaB03aED5c3c60f115d28b",
       "router": "0x4730e03EB4a58A5e20244062D5f9A99bCf5770a6",
       "quoter": "0x00d4FeA3Dd90C4480992f9c7Ea13b8a6A8F7E124",
-      "source": "https://docs.ramses.exchange/pages/contract-addresses"
+      "source": "https://docs.ramses.exchange/pages/contract-addresses",
+      "reason": "Disabled pending successful live Arbitrum RPC ABI and execution-compatibility verification."
     },
     {
       "id": "uniswap-v4",
@@ -40,7 +42,7 @@
       "factory": null,
       "router": "0xa51afafe0263b40edaef0df8781ea9aa03e381a3",
       "quoter": "0x8928074CA1b241D8Ec02815881c1Af11E8bC5219",
-      "reason": "Requires a dedicated V4 unlock/callback execution adapter; not compatible with the current two-router V3 flash-loan executor.",
+      "reason": "Requires a dedicated V4 unlock/callback execution adapter; not compatible with the current two-router V3 flash-loan executor. Disabled pending successful live Arbitrum RPC ABI and execution-compatibility verification.",
       "source": "https://github.com/Uniswap/docs/blob/main/content/protocols/v4/deployments.mdx"
     },
     {
@@ -51,7 +53,7 @@
       "factory": null,
       "router": null,
       "quoter": null,
-      "reason": "Arbiscan labels a SushiSwap V3 factory, but the indexed address was abbreviated in the source result; exact factory, router and quoter addresses must be confirmed from primary deployment data before enabling.",
+      "reason": "Arbiscan labels a SushiSwap V3 factory, but the indexed address was abbreviated in the source result; exact factory, router and quoter addresses must be confirmed from primary deployment data before enabling. Disabled pending successful live Arbitrum RPC ABI and execution-compatibility verification.",
       "source": "https://arbiscan.io/accounts/label/sushiswap"
     },
     {
@@ -62,7 +64,7 @@
       "factory": null,
       "router": null,
       "quoter": null,
-      "reason": "Exact Arbitrum deployment addresses and execution interface must be verified before enabling."
+      "reason": "Exact Arbitrum deployment addresses and execution interface must be verified before enabling. Disabled pending successful live Arbitrum RPC ABI and execution-compatibility verification."
     }
   ]
 }
