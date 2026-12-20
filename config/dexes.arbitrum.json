@@ -48,10 +48,10 @@
       "name": "SushiSwap V3",
       "enabled": false,
       "adapter": "uniswap-v3-fork",
-      "factory": "0x1af415a1...03D82231e",
+      "factory": null,
       "router": null,
       "quoter": null,
-      "reason": "Arbitrum factory is labelled on Arbiscan, but exact current router and quoter addresses have not yet been verified from primary deployment documentation.",
+      "reason": "Arbiscan labels a SushiSwap V3 factory, but the indexed address was abbreviated in the source result; exact factory, router and quoter addresses must be confirmed from primary deployment data before enabling.",
       "source": "https://arbiscan.io/accounts/label/sushiswap"
     },
     {
