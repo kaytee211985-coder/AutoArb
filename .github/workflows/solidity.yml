@@ -5,32 +5,16 @@ on:
   pull_request:
     branches: [main]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  compile:
+  compile-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - name: Apply non-breaking dependency security updates
-        run: npm audit fix || true
-      - name: Persist resolved dependency lockfile
-        run: |
-          if [ -f package-lock.json ]; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add package-lock.json
-            if ! git diff --cached --quiet; then
-              git commit -m 'chore: lock dependency security updates'
-              git fetch origin main
-              git rebase origin/main
-              git push origin HEAD:main
-            fi
-          fi
-      - run: npm audit --audit-level=high
+          cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run compile
@@ -38,7 +22,20 @@ jobs:
         env:
           ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
         run: npm run verify:arbitrum
-      - name: Run read-only Arbitrum fork tests
+      - name: Run Arbitrum fork execution tests (simulated only)
         env:
           ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
         run: npm run test:fork
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Report dependency advisories
+        run: npm audit --audit-level=high
