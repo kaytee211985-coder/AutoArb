@@ -14,6 +14,13 @@ export default defineConfig({
         shanghai: { blockNumber: 184097479 },
         cancun: { blockNumber: 190301729 },
         prague: { blockNumber: 348448105 }
+      },
+      blockExplorers: {
+        etherscan: {
+          name: "Arbiscan",
+          url: "https://arbiscan.io",
+          apiUrl: "https://api.etherscan.io/v2/api"
+        }
       }
     }
   },
