@@ -114,7 +114,8 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
     const fixture = await deployCallbackFixture(3);
     await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("LOAN_MISMATCH");
   });
-\n  it("rejects a non-owner trade caller", async function () {
+
+  it("rejects a non-owner trade caller", async function () {
     const fixture = await deployFixture(ethers.parseEther("0.001"));
     await expect(fixture.executor.connect(fixture.other).executeTrade(await tradeFor(fixture))).to.be.revertedWith("NOT_OWNER");
   });
