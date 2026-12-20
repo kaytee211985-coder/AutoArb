@@ -10,13 +10,16 @@ const log = pino({ level: process.env.LOG_LEVEL || "info" });
 const pairFile = process.env.PAIRS_CONFIG || path.join(__dirname, "../config/pairs.json");
 const config = JSON.parse(fs.readFileSync(pairFile, "utf8"));
 const BALANCER_VAULT = "0xBA12222222228d8Ba445958a75a0704d566BF2C8";
-const BALANCER_VAULT_ABI = ["function getFlashLoanFeePercentage() view returns (uint256)"];
+const BALANCER_VAULT_ABI = ["function getProtocolFeesCollector() view returns (address)"];
+const BALANCER_FEES_ABI = ["function getFlashLoanFeePercentage() view returns (uint256)"];
 
 async function readCostInputs(provider) {
-  const [feeData, feePct] = await Promise.all([
+  const [feeData, collectorAddress] = await Promise.all([
     provider.getFeeData(),
-    new ethers.Contract(BALANCER_VAULT, BALANCER_VAULT_ABI, provider).getFlashLoanFeePercentage()
+    new ethers.Contract(BALANCER_VAULT, BALANCER_VAULT_ABI, provider).getProtocolFeesCollector()
   ]);
+  if (!ethers.isAddress(collectorAddress) || collectorAddress === ethers.ZeroAddress) throw new Error("Balancer Vault returned an invalid ProtocolFeesCollector address");
+  const feePct = await new ethers.Contract(collectorAddress, BALANCER_FEES_ABI, provider).getFlashLoanFeePercentage();
   const gasPrice = feeData.gasPrice ?? feeData.maxFeePerGas;
   if (gasPrice === null || gasPrice === undefined) throw new Error("RPC did not provide a usable gas price");
   const gasUnits = BigInt(config.estimatedGasUnitsPerRoute);
