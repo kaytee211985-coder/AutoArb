@@ -1,0 +1,89 @@
+name: Solidity checks
+on:
+  push:
+    branches: [main, security/hardhat3-migration-v2]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+# A new push to a PR cancels the superseded run instead of queueing behind it.
+# Pushes to main are never cancelled, so every main commit keeps a full result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  compile-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run compile
+      # This step reads live chain state through a public RPC, so a rate
+      # limit or a transient RPC error is not a code failure. Retry it a
+      # few times; a real interface/liquidity break fails every attempt.
+      - name: Verify Arbitrum DEX quote interfaces (read-only)
+        env:
+          ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
+        run: |
+          for attempt in 1 2 3; do
+            if npm run verify:arbitrum; then
+              exit 0
+            fi
+            echo "verify:arbitrum attempt ${attempt} failed"
+            if [ "${attempt}" -lt 3 ]; then sleep 20; fi
+          done
+          echo "verify:arbitrum failed on all 3 attempts"
+          exit 1
+      # Fork state is pinned, so these tests are deterministic: the same
+      # block, pools, quotes and Balancer state on every run. Test
+      # deadlines are derived from the fork block timestamp, so a pinned
+      # block does not expire them.
+      #
+      # Block 535041811 is Arbitrum One on 2026-12-20. The public RPC
+      # below was checked that day and served archive state back to at
+      # least 2026-09-14, so this pin does not depend on recent-state
+      # retention. Bump the block deliberately when you want fresher
+      # state, and let CI prove the new block before merging.
+      #
+      # One retry covers public-RPC transport errors and rate limits.
+      # Deterministic test failures fail both attempts and stay red.
+      - name: Run Arbitrum fork execution tests (simulated only)
+        env:
+          ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
+          ARB_FORK_BLOCK: "535041811"
+        run: |
+          for attempt in 1 2; do
+            if npm run test:fork; then
+              exit 0
+            fi
+            echo "test:fork attempt ${attempt} failed"
+            if [ "${attempt}" -lt 2 ]; then sleep 30; fi
+          done
+          echo "test:fork failed on both attempts"
+          exit 1
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Full report first, non-blocking: low and moderate advisories in
+      # transitive dependencies stay visible in the log without turning
+      # main red overnight when no code changed.
+      - name: Audit dependencies (full report, non-blocking)
+        continue-on-error: true
+        run: npm audit --audit-level=low
+      # Blocking gate: high and critical advisories still fail CI.
+      - name: Audit dependencies (blocking, high and critical)
+        run: npm audit --audit-level=high
