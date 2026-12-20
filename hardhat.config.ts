@@ -5,6 +5,18 @@ import hardhatToolboxMochaEthers from "@nomicfoundation/hardhat-toolbox-mocha-et
 const rpcUrl = process.env.ARB_RPC_URL ?? "https://arb-mainnet.g.alchemy.com/public";
 
 export default defineConfig({
+  chainDescriptors: {
+    42161: {
+      name: "Arbitrum One",
+      chainType: "generic",
+      hardforkHistory: {
+        paris: { timestamp: 1622240000 },
+        shanghai: { blockNumber: 184097479 },
+        cancun: { blockNumber: 190301729 },
+        prague: { blockNumber: 348448105 }
+      }
+    }
+  },
   plugins: [hardhatToolboxMochaEthers],
   solidity: {
     version: "0.8.24",
