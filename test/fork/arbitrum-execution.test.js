@@ -4,16 +4,16 @@ const { ethers } = require("hardhat");
 const WETH = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
 const VAULT = "0xBA12222222228d8Ba445958a75a0704d566BF2C8";
 
-async function deployFixture(bonus, tokenName = "MockMintableToken", tokenArgs = []) {
+async function deployFixture(bonus, tokenName = "MockMintableToken", tokenArgs = [], ownerIsBuyRouter = false) {
   const [owner] = await ethers.getSigners();
   await ethers.provider.send("hardhat_setBalance", [owner.address, ethers.toBeHex(ethers.parseEther("100"))]);
-  const Executor = await ethers.getContractFactory("AutoArb");
-  const executor = await Executor.deploy(owner.address);
   const Token = await ethers.getContractFactory(tokenName);
   const intermediate = await Token.deploy(...tokenArgs);
   const Router = await ethers.getContractFactory("MockSwapRouter");
   const buy = await Router.deploy(true, 0);
   const sell = await Router.deploy(false, bonus);
+  const Executor = await ethers.getContractFactory("AutoArb");
+  const executor = await Executor.deploy(ownerIsBuyRouter ? await buy.getAddress() : owner.address);
   const weth = new ethers.Contract(WETH, [
     "function deposit() payable",
     "function transfer(address,uint256) returns (bool)",
@@ -21,9 +21,15 @@ async function deployFixture(bonus, tokenName = "MockMintableToken", tokenArgs =
   ], owner);
   await weth.deposit({ value: ethers.parseEther("0.02") });
   await weth.transfer(await sell.getAddress(), ethers.parseEther("0.02"));
-  await executor.setRouterApproval(await buy.getAddress(), true);
-  await executor.setRouterApproval(await sell.getAddress(), true);
-  await executor.setMaxLoanAmount(WETH, ethers.parseEther("0.01"));
+  if (ownerIsBuyRouter) {
+    await buy.callTarget(await executor.getAddress(), executor.interface.encodeFunctionData("setRouterApproval", [await buy.getAddress(), true]));
+    await buy.callTarget(await executor.getAddress(), executor.interface.encodeFunctionData("setRouterApproval", [await sell.getAddress(), true]));
+    await buy.callTarget(await executor.getAddress(), executor.interface.encodeFunctionData("setMaxLoanAmount", [WETH, ethers.parseEther("0.01")]));
+  } else {
+    await executor.setRouterApproval(await buy.getAddress(), true);
+    await executor.setRouterApproval(await sell.getAddress(), true);
+    await executor.setMaxLoanAmount(WETH, ethers.parseEther("0.01"));
+  }
   return { owner, executor, intermediate, buy, sell, weth };
 }
 
