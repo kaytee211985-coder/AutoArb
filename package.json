@@ -4,28 +4,27 @@
   "private": true,
   "description": "Live-capable Arbitrum DEX arbitrage executor using Balancer V2 flash loans",
   "scripts": {
-    "compile": "hardhat compile",
+    "compile": "hardhat build",
     "test": "node --test test/*.test.js",
     "start": "node src/bot.js",
     "check:rpc": "node src/check-rpc.js",
     "preflight": "node src/preflight.js",
-    "deploy:arbitrum": "hardhat run scripts/deploy.js --network arbitrumOne",
+    "deploy:arbitrum": "hardhat run scripts/deploy.mjs --network arbitrumOne",
     "verify:arbitrum": "node scripts/verify-arbitrum-venues.js",
-    "test:fork": "ARB_FORK_TEST=true hardhat test test/fork/*.test.js"
+    "test:fork": "ARB_FORK_TEST=true hardhat test --network arbitrumFork test/fork/*.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13.0"
   },
   "dependencies": {
     "@balancer-labs/v2-interfaces": "0.4.0",
-    "@uniswap/v3-periphery": "1.4.4",
     "dotenv": "^16.4.7",
     "ethers": "^6.13.5",
-    "pino": "^9.6.0",
-    "zod": "^3.24.2"
+    "pino": "^9.6.0"
   },
   "devDependencies": {
-    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
-    "hardhat": "^2.24.2"
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^4.0.0",
+    "hardhat": "^3.25.0",
+    "typescript": "^5.9.3"
   }
 }
