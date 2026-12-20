@@ -8,7 +8,7 @@
 
 - Corrected the Uniswap router interface to the documented SwapRouter02 exactInputSingle tuple (no deadline member). The executor checks the deadline before routing.
 - Added independent, non-zero minimum output values for both swap legs. The previous hard-coded 1 minimums are removed.
-- Disabled Camelot and Ramses in the scanner registry until their deployed quote and router interfaces are verified.
+- Kept Ramses, SushiSwap and Uniswap V4 disabled; enabled Camelot V3 only after live Arbitrum RPC calls returned a WETH/USDC quote and the deployed router selector and immutable factory/WETH bindings matched published ABI data.
 - Added a read-only RPC verifier and a Hardhat Arbitrum fork test for the Balancer Vault fee view, Uniswap V3 pool lookup, QuoterV2 call and router bytecode.
 - Added a transaction calldata builder and read-only simulation helper. The broadcast method deliberately throws even if environment gates are set; broadcasting is not implemented in this release.
 
@@ -16,8 +16,8 @@
 
 ### Critical / blocking
 
-1. **No live RPC verification result yet.** The CI workflow has been updated to run live eth_call checks. Until that run completes successfully, quote interfaces must be treated as unverified.
-2. **Only one venue is currently enabled.** The executor requires two distinct router addresses, so the current one-venue configuration cannot form an executable cross-venue route. A second venue must pass quote and router ABI tests before enablement.
+1. **Bidirectional RPC verification and exact router ABI test still in CI.** Forward WETH-to-USDC quotes have passed on Uniswap V3 and Camelot V3. The updated CI additionally verifies reverse quotes and checks selectors in deployed runtime bytecode.
+2. **Second venue enabled after RPC verification, but full route execution remains unproven.** Uniswap V3 and Camelot V3 have both returned live Arbitrum WETH/USDC quotes; their deployed router bytecode contains the expected `exactInputSingle` selectors (`0x04e45aaf` and `0xbc651188`), and Camelot's `factory()` / `WNativeToken()` bindings match the configured deployments. The verifier is being extended to check both quote directions. The executor still needs a complete fork round-trip test using actual venue router contracts before any live route is approved.
 3. **No complete fork execution test.** Current fork tests are read-only. They do not deploy the executor into a fork, impersonate or fund a test owner, execute a Balancer flash loan, or assert full two-leg repayment/profit behavior.
 4. **No independent security audit.** This source has not been audited by a professional smart-contract security firm. Do not fund or use it for live trading.
 5. **Dependency advisories remain.** The latest recorded `npm audit` reported 51 advisories (including 9 high severity). Non-breaking `npm audit fix` did not remove the high-severity findings; the audit output identifies Hardhat 3 / toolbox migration as a breaking-change path. Do not suppress this finding or treat a passing compile as remediation.
