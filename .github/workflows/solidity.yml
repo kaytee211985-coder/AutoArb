@@ -12,7 +12,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
       - run: npm install
       - run: npm test
       - run: npm run compile
+      - name: Verify Arbitrum DEX quote interfaces (read-only)
+        env:
+          ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
+        run: npm run verify:arbitrum
