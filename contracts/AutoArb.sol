@@ -66,6 +66,8 @@ contract AutoArb is IFlashLoanRecipient {
         emit OwnershipTransferred(owner, newOwner); owner = newOwner;
     }
 
+    function _balancerVault() internal view virtual returns (IVault) { return BALANCER_VAULT; }
+
     function executeTrade(Trade calldata trade) external onlyOwner nonReentrant {
         require(!paused, "PAUSED");
         require(trade.tokenIn != address(0) && trade.tokenOut != address(0) && trade.tokenIn != trade.tokenOut, "BAD_TOKENS");
@@ -87,7 +89,7 @@ contract AutoArb is IFlashLoanRecipient {
         expectedLoanToken = trade.tokenIn;
         expectedLoanAmount = trade.amount;
         callbackConsumed = false;
-        BALANCER_VAULT.flashLoan(this, tokens, amounts, callbackData);
+        _balancerVault().flashLoan(this, tokens, amounts, callbackData);
         require(callbackConsumed, "CALLBACK_NOT_CONSUMED");
         activeTradeHash = bytes32(0);
         expectedLoanToken = address(0);
@@ -96,7 +98,7 @@ contract AutoArb is IFlashLoanRecipient {
     }
 
     function receiveFlashLoan(IERC20[] memory tokens, uint256[] memory amounts, uint256[] memory feeAmounts, bytes memory userData) external override {
-        require(msg.sender == address(BALANCER_VAULT), "NOT_BALANCER");
+        require(msg.sender == address(_balancerVault()), "NOT_BALANCER");
         require(inFlight && !callbackConsumed && tokens.length == 1 && amounts.length == 1 && feeAmounts.length == 1, "BAD_CALLBACK");
         require(activeTradeHash != bytes32(0) && keccak256(userData) == activeTradeHash, "UNEXPECTED_CALLBACK");
         Trade memory trade = abi.decode(userData, (Trade));
