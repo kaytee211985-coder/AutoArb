@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateRouteCosts } = require("../src/route-economics");
+const { calculateGasCost, calculateFlashLoanFee, calculateSlippageReserve, evaluateRouteCosts } = require("../src/route-economics");
 
 test("missing cost data blocks a profitability conclusion", () => {
   const result = evaluateRouteCosts({
@@ -53,4 +53,17 @@ test("rejects mixed units/types and negative costs", () => {
     flashLoanFee: 1n,
     slippageReserve: 1n
   }), /non-negative/);
+});
+
+test("gas estimate applies safety multiplier using wei units", () => {
+  assert.equal(calculateGasCost({ gasUnits: 100000n, gasPriceWei: 100n, safetyMultiplierBps: 15000n }), 15000000n);
+});
+
+test("flash-loan fee uses Balancer 1e18 fixed-point percentage", () => {
+  assert.equal(calculateFlashLoanFee({ amount: 10n ** 18n, feePercentage: 10n ** 15n }), 10n ** 15n);
+});
+
+test("slippage reserve is capped at ten percent", () => {
+  assert.equal(calculateSlippageReserve({ amount: 10000n, slippageBps: 20n }), 20n);
+  assert.throws(() => calculateSlippageReserve({ amount: 10000n, slippageBps: 1001n }), /1000 bps/);
 });
