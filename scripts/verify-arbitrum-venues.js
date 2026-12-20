@@ -11,7 +11,9 @@ const V3_FACTORY = new ethers.Interface(["function getPool(address,address,uint2
 const ALGEBRA_FACTORY = new ethers.Interface(["function poolByPair(address,address) view returns (address)"]);
 const V3_QUOTER = new ethers.Interface(["function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96)) returns (uint256 amountOut,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)"]);
 const ALGEBRA_QUOTER = new ethers.Interface(["function quoteExactInputSingle(address tokenIn,address tokenOut,uint256 amountIn,uint160 limitSqrtPrice) returns (uint256 amountOut,uint16 fee)"]);
-const ALGEBRA_ROUTER = new ethers.Interface(["function factory() view returns (address)","function WNativeToken() view returns (address)"]);
+const ALGEBRA_ROUTER = new ethers.Interface(["function factory() view returns (address)","function WNativeToken() view returns (address)","function exactInputSingle((address tokenIn,address tokenOut,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 limitSqrtPrice)) payable returns (uint256 amountOut)"]);
+const V3_ROUTER = new ethers.Interface(["function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256 amountOut)"]);
+const EXPECTED_ROUTER_SELECTORS = { "uniswap-v3": "0x04e45aaf", "camelot-v3": "0xbc651188" };
 
 async function main() {
   const rpc = process.env.ARB_RPC_URL;
@@ -33,6 +35,11 @@ async function main() {
       ]);
       if ([routerCode,quoterCode,factoryCode].some(code=>code==="0x")) throw new Error("router, quoter, or factory has no bytecode");
       const algebra = venue.adapter === "algebra-v1-quoter";
+      const routerInterface = algebra ? ALGEBRA_ROUTER : V3_ROUTER;
+      const swapSelector = routerInterface.getFunction("exactInputSingle").selector;
+      const expectedSelector = EXPECTED_ROUTER_SELECTORS[venue.id];
+      if (expectedSelector && swapSelector.toLowerCase() !== expectedSelector) throw new Error(`local router ABI selector mismatch: ${swapSelector}`);
+      if (!routerCode.toLowerCase().includes(swapSelector.slice(2).toLowerCase())) throw new Error(`deployed router bytecode does not contain exactInputSingle selector ${swapSelector}`);
       let poolFound = false;
       const tested = [];
       if (algebra) {
@@ -67,7 +74,7 @@ async function main() {
       }
       if (!poolFound) throw new Error("factory call succeeded but no WETH/USDC pool was found for the tested fee model");
       if (!tested.length) throw new Error("pool exists but quoter call returned no successful quote");
-      console.log(JSON.stringify({venue:venue.id,status:"quote-interface-pass",routerBytecode:true,factoryBytecode:true,quoterBytecode:true,quotes:tested,enabledInScanner:venue.enabled}));
+      console.log(JSON.stringify({venue:venue.id,status:"quote-interface-pass",routerBytecode:true,routerExactInputSingleSelector:swapSelector,routerSelectorInRuntimeBytecode:true,factoryBytecode:true,quoterBytecode:true,quotes:tested,enabledInScanner:venue.enabled}));
     } catch (error) {
       if (venue.enabled) failures++;
       console.log(JSON.stringify({venue:venue.id,status:venue.enabled?"failed-enabled":"failed-disabled-candidate",enabledInScanner:venue.enabled,error:error.shortMessage||error.message}));
