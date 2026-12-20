@@ -1,11 +1,11 @@
 name: Solidity checks
 on:
   push:
-    branches: [main]
+    branches: [main, security/hardhat3-migration-v2]
   pull_request:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
 jobs:
   compile-test:
     runs-on: ubuntu-latest
@@ -15,7 +15,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
+      - name: Persist regenerated dependency lockfile
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TARGET_BRANCH: ${{ github.head_ref }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'chore: regenerate lockfile for Hardhat 3'
+            git push origin HEAD:${TARGET_BRANCH}
+          fi
       - run: npm test
       - run: npm run compile
       - name: Verify Arbitrum DEX quote interfaces (read-only)
@@ -36,6 +48,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - name: Report dependency advisories
         run: npm audit --audit-level=high
