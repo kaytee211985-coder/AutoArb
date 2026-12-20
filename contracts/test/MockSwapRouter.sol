@@ -42,8 +42,18 @@ contract MockSwapRouter {
     }
     bool public immutable mintOutput;
     uint256 public immutable bonus;
+    address public reentryTarget;
+    bytes public reentryData;
+    bool public lastReentryAttempted;
+    bool public lastReentrySucceeded;
     constructor(bool mintOutput_, uint256 bonus_) { mintOutput = mintOutput_; bonus = bonus_; }
+    function configureReentry(address target, bytes calldata data) external { reentryTarget = target; reentryData = data; }
+    function callTarget(address target, bytes calldata data) external returns (bytes memory result) { (bool ok, bytes memory returned) = target.call(data); require(ok, "OWNER_CALL_FAILED"); return returned; }
     function exactInputSingle(ExactInputSingleParams calldata p) external returns (uint256 amountOut) {
+        if (reentryTarget != address(0) && !lastReentryAttempted) {
+            lastReentryAttempted = true;
+            (lastReentrySucceeded,) = reentryTarget.call(reentryData);
+        }
         uint256 beforeIn = IMockERC20(p.tokenIn).balanceOf(address(this));
         _safeTransferFrom(p.tokenIn, msg.sender, address(this), p.amountIn);
         uint256 received = IMockERC20(p.tokenIn).balanceOf(address(this)) - beforeIn;
