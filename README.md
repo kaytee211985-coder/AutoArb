@@ -55,3 +55,7 @@ The scanner requires `ARB_RPC_URL`, verifies chain ID 42161, and checks router/q
 Before live use: compile, unit test, fork test against Arbitrum state, validate each router ABI/address and token behavior, add net-profit/gas/flash-fee checks, perform independent security review, deploy only with explicit owner authorization, and test emergency pause/recovery. Keep private keys in a local secret store or dedicated runtime environment; never commit or paste them into chat.
 
 **No profit is guaranteed.** Arbitrage can lose funds through gas, slippage, MEV, liquidity changes, RPC delay, token behavior, contract bugs and failed transactions.
+
+## Configured market: WETH/USDC
+
+`config/pairs.json` is configured for Arbitrum One WETH (`0x82aF49447D8a07e3bd95BD0d56f35241523fBab1`, 18 decimals) against Circle-native USDC (`0xaf88d065e77c8cC2239327C5EDb3A432268e5831`, 6 decimals). This deliberately uses native USDC, not bridged USDC.e (`0xff970a61...`). The scanner quote size is 0.01 WETH, with V3 fee tiers 500, 3000 and 10000. This is a quote-only input, not an order size or authorization to trade.
