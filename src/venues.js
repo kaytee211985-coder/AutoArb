@@ -7,7 +7,7 @@ const V3_QUOTER_ABI = [
   "function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)"
 ];
 const ALGEBRA_QUOTER_ABI = [
-  "function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint160 limitSqrtPrice) params) returns (uint256 amountOut,uint16 fee)"
+  "function quoteExactInputSingle(address tokenIn,address tokenOut,uint256 amountIn,uint160 limitSqrtPrice) returns (uint256 amountOut,uint16 fee)"
 ];
 
 function enabledVenues() {
@@ -29,8 +29,7 @@ async function quote(provider, venue, pair, fee, amountIn) {
   const abi = venue.adapter === "algebra-v1-quoter" ? ALGEBRA_QUOTER_ABI : V3_QUOTER_ABI;
   const quoter = new ethers.Contract(venue.quoter, abi, provider);
   if (venue.adapter === "algebra-v1-quoter") {
-    const params = { tokenIn: pair.tokenIn, tokenOut: pair.tokenOut, amountIn, limitSqrtPrice: 0 };
-    const result = await quoter.quoteExactInputSingle.staticCall(params);
+    const result = await quoter.quoteExactInputSingle.staticCall(pair.tokenIn, pair.tokenOut, amountIn, 0);
     return { amountOut: result.amountOut ?? result[0], gasEstimate: null };
   }
   const params = { tokenIn: pair.tokenIn, tokenOut: pair.tokenOut, amountIn, fee, sqrtPriceLimitX96: 0 };
