@@ -42,6 +42,7 @@ async function main() {
       if (!routerCode.toLowerCase().includes(swapSelector.slice(2).toLowerCase())) throw new Error(`deployed router bytecode does not contain exactInputSingle selector ${swapSelector}`);
       let poolFound = false;
       const tested = [];
+      const reverseTested = [];
       if (algebra) {
         const routerFactory = await provider.call({to:venue.router,data:ALGEBRA_ROUTER.encodeFunctionData("factory")});
         const [boundFactory] = ALGEBRA_ROUTER.decodeFunctionResult("factory",routerFactory);
@@ -58,6 +59,13 @@ async function main() {
           const result=await provider.call({to:venue.quoter,data:calldata});
           const decoded=ALGEBRA_QUOTER.decodeFunctionResult("quoteExactInputSingle",result);
           tested.push({pool,amountOut:decoded[0].toString(),fee:decoded[1].toString()});
+          const reversePoolRaw=await provider.call({to:venue.factory,data:ALGEBRA_FACTORY.encodeFunctionData("poolByPair",[pair.tokenOut,pair.tokenIn])});
+          const [reversePool]=ALGEBRA_FACTORY.decodeFunctionResult("poolByPair",reversePoolRaw);
+          if(reversePool.toLowerCase()!==pool.toLowerCase()) throw new Error(`reverse pool mismatch: ${reversePool}`);
+          const reverseCalldata=ALGEBRA_QUOTER.encodeFunctionData("quoteExactInputSingle",[pair.tokenOut,pair.tokenIn,decoded[0],0]);
+          const reverseResult=await provider.call({to:venue.quoter,data:reverseCalldata});
+          const reverseDecoded=ALGEBRA_QUOTER.decodeFunctionResult("quoteExactInputSingle",reverseResult);
+          reverseTested.push({pool:reversePool,amountOut:reverseDecoded[0].toString(),fee:reverseDecoded[1].toString()});
         }
       } else {
         for (const fee of pair.uniswapFeeTiers) {
@@ -70,11 +78,18 @@ async function main() {
           const result=await provider.call({to:venue.quoter,data:calldata});
           const decoded=V3_QUOTER.decodeFunctionResult("quoteExactInputSingle",result);
           tested.push({fee,pool,amountOut:decoded[0].toString(),gasEstimate:decoded[3].toString()});
+          const reversePoolRaw=await provider.call({to:venue.factory,data:V3_FACTORY.encodeFunctionData("getPool",[pair.tokenOut,pair.tokenIn,fee])});
+          const [reversePool]=V3_FACTORY.decodeFunctionResult("getPool",reversePoolRaw);
+          if(reversePool.toLowerCase()!==pool.toLowerCase()) throw new Error(`reverse pool mismatch: ${reversePool}`);
+          const reverseCalldata=V3_QUOTER.encodeFunctionData("quoteExactInputSingle",[{tokenIn:pair.tokenOut,tokenOut:pair.tokenIn,amountIn:decoded[0],fee,sqrtPriceLimitX96:0}]);
+          const reverseResult=await provider.call({to:venue.quoter,data:reverseCalldata});
+          const reverseDecoded=V3_QUOTER.decodeFunctionResult("quoteExactInputSingle",reverseResult);
+          reverseTested.push({fee,pool:reversePool,amountOut:reverseDecoded[0].toString(),gasEstimate:reverseDecoded[3].toString()});
         }
       }
       if (!poolFound) throw new Error("factory call succeeded but no WETH/USDC pool was found for the tested fee model");
       if (!tested.length) throw new Error("pool exists but quoter call returned no successful quote");
-      console.log(JSON.stringify({venue:venue.id,status:"quote-interface-pass",routerBytecode:true,routerExactInputSingleSelector:swapSelector,routerSelectorInRuntimeBytecode:true,factoryBytecode:true,quoterBytecode:true,quotes:tested,enabledInScanner:venue.enabled}));
+      console.log(JSON.stringify({venue:venue.id,status:"quote-interface-pass",routerBytecode:true,routerExactInputSingleSelector:swapSelector,routerSelectorInRuntimeBytecode:true,factoryBytecode:true,quoterBytecode:true,quotes:tested,reverseQuotes:reverseTested,enabledInScanner:venue.enabled}));
     } catch (error) {
       if (venue.enabled) failures++;
       console.log(JSON.stringify({venue:venue.id,status:venue.enabled?"failed-enabled":"failed-disabled-candidate",enabledInScanner:venue.enabled,error:error.shortMessage||error.message}));
