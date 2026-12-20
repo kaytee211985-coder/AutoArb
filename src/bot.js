@@ -24,43 +24,74 @@ async function main() {
     log.info({ venue: venue.id }, "Venue router and quoter bytecode verified");
   }
   log.info({ chainId: network.chainId.toString(), venues: venues.map(v => v.id), pairs: config.pairs.length },
-    "AutoArb quote scanner started; read-only mode, transaction submission is not implemented in this scanner");
+    "AutoArb quote scanner started; read-only mode, no transaction submission");
 
   async function scanOnce() {
     for (const pair of config.pairs) {
       if (!ethers.isAddress(pair.tokenIn) || !ethers.isAddress(pair.tokenOut)) {
-        log.warn({ pair: pair.symbol }, "Pair skipped: set valid tokenIn and tokenOut addresses in config/pairs.json");
+        log.warn({ pair: pair.symbol }, "Pair skipped: configure valid token addresses in config/pairs.json");
         continue;
       }
       const amountIn = ethers.parseUnits(String(pair.amountIn), pair.decimalsIn);
-      const quotes = [];
+      const buyQuotes = [];
       for (const venue of venues) {
         const fees = venue.adapter === "algebra-v1-quoter" ? [null] : pair.uniswapFeeTiers;
         for (const fee of fees) {
           try {
-            const result = await quote(provider, venue, pair, fee, amountIn);
-            quotes.push({ venue: venue.id, fee, amountOut: result.amountOut, gasEstimate: result.gasEstimate });
+            const q = await quote(provider, venue, pair, fee, amountIn);
+            if (q.amountOut > 0n) buyQuotes.push({ venue, fee, amountOut: q.amountOut });
           } catch (error) {
-            log.debug({ venue: venue.id, fee, error: error.shortMessage || error.message }, "Quote unavailable");
+            log.debug({ venue: venue.id, fee, error: error.shortMessage || error.message }, "Forward quote unavailable");
           }
         }
       }
-      quotes.sort((a, b) => a.amountOut > b.amountOut ? -1 : a.amountOut < b.amountOut ? 1 : 0);
-      if (quotes.length >= 2) {
-        const best = quotes[0];
-        const worst = quotes[quotes.length - 1];
-        const spreadBps = worst.amountOut > 0n ? Number((best.amountOut - worst.amountOut) * 10000n / worst.amountOut) : 0;
+
+      const routes = [];
+      for (const buy of buyQuotes) {
+        const reversePair = {
+          tokenIn: pair.tokenOut,
+          tokenOut: pair.tokenIn
+        };
+        for (const sellVenue of venues) {
+          if (sellVenue.id === buy.venue.id) continue;
+          const fees = sellVenue.adapter === "algebra-v1-quoter" ? [null] : pair.uniswapFeeTiers;
+          for (const sellFee of fees) {
+            try {
+              const sell = await quote(provider, sellVenue, reversePair, sellFee, buy.amountOut);
+              const profit = sell.amountOut - amountIn;
+              if (profit > 0n) routes.push({
+                buyVenue: buy.venue.id,
+                buyFee: buy.fee,
+                sellVenue: sellVenue.id,
+                sellFee,
+                expectedReturn: sell.amountOut,
+                grossProfit: profit,
+                grossProfitBps: Number(profit * 10000n / amountIn)
+              });
+            } catch (error) {
+              log.debug({ venue: sellVenue.id, fee: sellFee, error: error.shortMessage || error.message }, "Reverse quote unavailable");
+            }
+          }
+        }
+      }
+      routes.sort((a, b) => a.grossProfit > b.grossProfit ? -1 : a.grossProfit < b.grossProfit ? 1 : 0);
+      if (routes.length) {
+        const best = routes[0];
         log.info({
           pair: pair.symbol,
-          bestVenue: best.venue,
-          bestFee: best.fee,
-          bestAmountOut: best.amountOut.toString(),
-          lowestAmountOut: worst.amountOut.toString(),
-          quoteSpreadBps: spreadBps,
-          quoteCount: quotes.length
-        }, "Cross-venue quote comparison");
+          buyVenue: best.buyVenue,
+          buyFee: best.buyFee,
+          sellVenue: best.sellVenue,
+          sellFee: best.sellFee,
+          amountIn: amountIn.toString(),
+          expectedReturn: best.expectedReturn.toString(),
+          grossProfit: best.grossProfit.toString(),
+          grossProfitBps: best.grossProfitBps,
+          candidateRoutes: routes.length,
+          warning: "Gross quote only: gas, flash-loan fee, MEV, slippage and execution risk are not deducted"
+        }, "Positive gross arbitrage quote candidate");
       } else {
-        log.warn({ pair: pair.symbol, quoteCount: quotes.length }, "Insufficient successful quotes to compare");
+        log.info({ pair: pair.symbol, forwardQuotes: buyQuotes.length }, "No positive gross cross-venue route found");
       }
     }
   }
