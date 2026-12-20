@@ -46,7 +46,9 @@ contract MockSwapRouter {
     bytes public reentryData;
     bool public lastReentryAttempted;
     bool public lastReentrySucceeded;
+    bool public forceZeroOutput;
     constructor(bool mintOutput_, uint256 bonus_) { mintOutput = mintOutput_; bonus = bonus_; }
+    function setForceZeroOutput(bool value) external { forceZeroOutput = value; }
     function configureReentry(address target, bytes calldata data) external { reentryTarget = target; reentryData = data; }
     function callTarget(address target, bytes calldata data) external returns (bytes memory result) { (bool ok, bytes memory returned) = target.call(data); require(ok, "OWNER_CALL_FAILED"); return returned; }
     function exactInputSingle(ExactInputSingleParams calldata p) external returns (uint256 amountOut) {
@@ -58,9 +60,10 @@ contract MockSwapRouter {
         _safeTransferFrom(p.tokenIn, msg.sender, address(this), p.amountIn);
         uint256 received = IMockERC20(p.tokenIn).balanceOf(address(this)) - beforeIn;
         if (mintOutput) {
-            (bool ok, bytes memory data) = p.tokenOut.call(abi.encodeWithSignature("mint(address,uint256)", p.recipient, p.amountIn * 1000));
+            uint256 minted = forceZeroOutput ? 0 : p.amountIn * 1000;
+            (bool ok, bytes memory data) = p.tokenOut.call(abi.encodeWithSignature("mint(address,uint256)", p.recipient, minted));
             require(ok && (data.length == 0 || abi.decode(data, (bool))), "MINT_FAILED");
-            amountOut = p.amountIn * 1000;
+            amountOut = minted;
         } else {
             amountOut = received / 1000 + bonus;
             require(amountOut >= p.amountOutMinimum, "MOCK_MIN_OUT");
