@@ -137,7 +137,8 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
     // quoted round trip is not expected to earn the configured 0.0005 WETH minimum.
     await expect(executor.executeTrade(trade)).to.be.revertedWith("MIN_PROFIT_NOT_MET");
   });
-\n  it("deploys executor and completes a simulated two-router Balancer round trip", async function () {
+
+  it("deploys executor and completes a simulated two-router Balancer round trip", async function () {
     const fixture = await deployFixture(ethers.parseEther("0.001"));
     const before = await fixture.weth.balanceOf(fixture.owner.address);
     await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.emit(fixture.executor, "ArbitrageExecuted");
