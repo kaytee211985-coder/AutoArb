@@ -80,8 +80,7 @@ async function main() {
       }
       const eligibleRoutes = routes.filter(route => route.grossProfitBps >= minGrossSpreadBps);
       eligibleRoutes.sort((a, b) => a.grossProfit > b.grossProfit ? -1 : a.grossProfit < b.grossProfit ? 1 : 0);
-      if (routes.length) {
-        const best = routes[0];
+      if (eligibleRoutes.length) {\n        const best = eligibleRoutes[0];
         log.info({
           pair: pair.symbol,
           buyVenue: best.buyVenue,
@@ -96,13 +95,19 @@ async function main() {
           warning: "Gross quote only: gas, flash-loan fee, MEV, slippage and execution risk are not deducted"
         }, "Positive gross arbitrage quote candidate");
       } else {
-        log.info({ pair: pair.symbol, forwardQuotes: buyQuotes.length }, "No positive gross cross-venue route found");
+        log.info({ pair: pair.symbol, forwardQuotes: buyQuotes.length, positiveGrossRoutes: routes.length, minGrossSpreadBps }, "No route met the minimum gross spread threshold");
       }
     }
   }
 
-  await scanOnce();
-  setInterval(() => scanOnce().catch(error => log.error({ error: error.message }, "Scan cycle failed")), config.pollIntervalMs || 12000);
+  const pollIntervalMs = Number(config.pollIntervalMs || 12000);
+  if (!Number.isInteger(pollIntervalMs) || pollIntervalMs < 1000) throw new Error("pollIntervalMs must be an integer of at least 1000ms");
+  const runLoop = async () => {
+    try { await scanOnce(); }
+    catch (error) { log.error({ error: error.message }, "Scan cycle failed"); }
+    finally { setTimeout(runLoop, pollIntervalMs); }
+  };
+  await runLoop();
 }
 
 main().catch(error => {
