@@ -4,7 +4,7 @@ const path = require("node:path");
 const { ethers } = require("ethers");
 const pino = require("pino");
 const { registry, enabledVenues, verifyVenueCode, quote } = require("./venues");
-const { evaluateRouteCosts } = require("./route-economics");
+const { calculateGasCost, calculateFlashLoanFee, calculateSlippageReserve, evaluateRouteCosts } = require("./route-economics");
 
 const log = pino({ level: process.env.LOG_LEVEL || "info" });
 const pairFile = process.env.PAIRS_CONFIG || path.join(__dirname, "../config/pairs.json");
