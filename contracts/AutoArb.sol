@@ -22,6 +22,10 @@ contract AutoArb is IFlashLoanRecipient {
     address public owner;
     bool public paused;
     bool private inFlight;
+    bytes32 private activeTradeHash;
+    address private expectedLoanToken;
+    uint256 private expectedLoanAmount;
+    bool private callbackConsumed;
     mapping(address => bool) public approvedRouter;
     mapping(address => uint256) public maxLoanAmount;
 
@@ -78,14 +82,27 @@ contract AutoArb is IFlashLoanRecipient {
         tokens[0] = IERC20(trade.tokenIn);
         uint256[] memory amounts = new uint256[](1);
         amounts[0] = trade.amount;
-        BALANCER_VAULT.flashLoan(this, tokens, amounts, abi.encode(request));
+        bytes memory callbackData = abi.encode(request);
+        activeTradeHash = keccak256(callbackData);
+        expectedLoanToken = trade.tokenIn;
+        expectedLoanAmount = trade.amount;
+        callbackConsumed = false;
+        BALANCER_VAULT.flashLoan(this, tokens, amounts, callbackData);
+        require(callbackConsumed, "CALLBACK_NOT_CONSUMED");
+        activeTradeHash = bytes32(0);
+        expectedLoanToken = address(0);
+        expectedLoanAmount = 0;
+        callbackConsumed = false;
     }
 
     function receiveFlashLoan(IERC20[] memory tokens, uint256[] memory amounts, uint256[] memory feeAmounts, bytes memory userData) external override {
         require(msg.sender == address(BALANCER_VAULT), "NOT_BALANCER");
-        require(inFlight && tokens.length == 1 && amounts.length == 1 && feeAmounts.length == 1, "BAD_CALLBACK");
+        require(inFlight && !callbackConsumed && tokens.length == 1 && amounts.length == 1 && feeAmounts.length == 1, "BAD_CALLBACK");
+        require(activeTradeHash != bytes32(0) && keccak256(userData) == activeTradeHash, "UNEXPECTED_CALLBACK");
         Trade memory trade = abi.decode(userData, (Trade));
-        require(address(tokens[0]) == trade.tokenIn && amounts[0] == trade.amount, "LOAN_MISMATCH");
+        require(address(tokens[0]) == expectedLoanToken && amounts[0] == expectedLoanAmount, "LOAN_MISMATCH");
+        require(address(tokens[0]) == trade.tokenIn && amounts[0] == trade.amount, "TRADE_MISMATCH");
+        callbackConsumed = true;
         require(block.timestamp <= trade.deadline, "EXPIRED");
 
         uint256 intermediate = _swapBuy(trade);
