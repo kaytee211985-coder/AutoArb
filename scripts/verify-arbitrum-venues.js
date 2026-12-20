@@ -10,7 +10,8 @@ const pair = pairConfig.pairs[0];
 const V3_FACTORY = new ethers.Interface(["function getPool(address,address,uint24) view returns (address)"]);
 const ALGEBRA_FACTORY = new ethers.Interface(["function poolByPair(address,address) view returns (address)"]);
 const V3_QUOTER = new ethers.Interface(["function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96)) returns (uint256 amountOut,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)"]);
-const ALGEBRA_QUOTER = new ethers.Interface(["function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint160 limitSqrtPrice)) returns (uint256 amountOut,uint16 fee)"]);
+const ALGEBRA_QUOTER = new ethers.Interface(["function quoteExactInputSingle(address tokenIn,address tokenOut,uint256 amountIn,uint160 limitSqrtPrice) returns (uint256 amountOut,uint16 fee)"]);
+const ALGEBRA_ROUTER = new ethers.Interface(["function factory() view returns (address)","function WNativeToken() view returns (address)"]);
 
 async function main() {
   const rpc = process.env.ARB_RPC_URL;
@@ -35,12 +36,18 @@ async function main() {
       let poolFound = false;
       const tested = [];
       if (algebra) {
+        const routerFactory = await provider.call({to:venue.router,data:ALGEBRA_ROUTER.encodeFunctionData("factory")});
+        const [boundFactory] = ALGEBRA_ROUTER.decodeFunctionResult("factory",routerFactory);
+        if (boundFactory.toLowerCase() !== venue.factory.toLowerCase()) throw new Error(`router factory mismatch: ${boundFactory}`);
+        const nativeData = await provider.call({to:venue.router,data:ALGEBRA_ROUTER.encodeFunctionData("WNativeToken")});
+        const [wrappedNative] = ALGEBRA_ROUTER.decodeFunctionResult("WNativeToken",nativeData);
+        if (wrappedNative.toLowerCase() !== pair.tokenIn.toLowerCase()) throw new Error(`router WNativeToken mismatch: ${wrappedNative}`);
         const data=ALGEBRA_FACTORY.encodeFunctionData("poolByPair",[pair.tokenIn,pair.tokenOut]);
         const raw=await provider.call({to:venue.factory,data});
         const [pool]=ALGEBRA_FACTORY.decodeFunctionResult("poolByPair",raw);
         if (pool!==ethers.ZeroAddress) {
           poolFound=true;
-          const calldata=ALGEBRA_QUOTER.encodeFunctionData("quoteExactInputSingle",[{tokenIn:pair.tokenIn,tokenOut:pair.tokenOut,amountIn,limitSqrtPrice:0}]);
+          const calldata=ALGEBRA_QUOTER.encodeFunctionData("quoteExactInputSingle",[pair.tokenIn,pair.tokenOut,amountIn,0]);
           const result=await provider.call({to:venue.quoter,data:calldata});
           const decoded=ALGEBRA_QUOTER.decodeFunctionResult("quoteExactInputSingle",result);
           tested.push({pool,amountOut:decoded[0].toString(),fee:decoded[1].toString()});
