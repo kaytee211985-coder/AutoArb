@@ -33,7 +33,25 @@ async function deployFixture(bonus, tokenName = "MockMintableToken", tokenArgs =
   return { owner, other, executor, intermediate, buy, sell, weth };
 }
 
-async function tradeFor(fixture, overrides = {}) {
+
+async function deployCallbackFixture(mode) {
+  const [owner] = await ethers.getSigners();
+  const Vault = await ethers.getContractFactory("MockBalancerVault");
+  const vault = await Vault.deploy();
+  const Token = await ethers.getContractFactory("MockMintableToken");
+  const intermediate = await Token.deploy();
+  const Router = await ethers.getContractFactory("MockSwapRouter");
+  const buy = await Router.deploy(true, 0);
+  const sell = await Router.deploy(false, ethers.parseEther("0.001"));
+  const Harness = await ethers.getContractFactory("AutoArbCallbackHarness");
+  const executor = await Harness.deploy(owner.address, await vault.getAddress());
+  await executor.setRouterApproval(await buy.getAddress(), true);
+  await executor.setRouterApproval(await sell.getAddress(), true);
+  await executor.setMaxLoanAmount(WETH, ethers.parseEther("0.01"));
+  await vault.configure(mode, await intermediate.getAddress());
+  return { owner, executor, intermediate, buy, sell, vault };
+}
+\nasync function tradeFor(fixture, overrides = {}) {
   const block = await ethers.provider.getBlock("latest");
   const amount = ethers.parseEther("0.01");
   return {
@@ -75,7 +93,27 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
     expect(await fixture.weth.balanceOf(fixture.owner.address)).to.be.gt(before);
   });
 
-  it("rejects a non-owner trade caller", async function () {
+
+  it("rejects malformed callback token arrays", async function () {
+    const fixture = await deployCallbackFixture(1);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("BAD_CALLBACK");
+  });
+
+  it("rejects malformed callback fee arrays", async function () {
+    const fixture = await deployCallbackFixture(4);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("BAD_CALLBACK");
+  });
+
+  it("rejects a callback with the wrong loan token", async function () {
+    const fixture = await deployCallbackFixture(2);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("LOAN_MISMATCH");
+  });
+
+  it("rejects a callback with the wrong loan amount", async function () {
+    const fixture = await deployCallbackFixture(3);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("LOAN_MISMATCH");
+  });
+\n  it("rejects a non-owner trade caller", async function () {
     const fixture = await deployFixture(ethers.parseEther("0.001"));
     await expect(fixture.executor.connect(fixture.other).executeTrade(await tradeFor(fixture))).to.be.revertedWith("NOT_OWNER");
   });
