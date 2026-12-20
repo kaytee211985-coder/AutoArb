@@ -51,7 +51,8 @@ async function deployCallbackFixture(mode) {
   await vault.configure(mode, await intermediate.getAddress());
   return { owner, executor, intermediate, buy, sell, vault };
 }
-\nasync function tradeFor(fixture, overrides = {}) {
+
+async function tradeFor(fixture, overrides = {}) {
   const block = await ethers.provider.getBlock("latest");
   const amount = ethers.parseEther("0.01");
   return {
