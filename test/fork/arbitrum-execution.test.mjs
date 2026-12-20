@@ -1,0 +1,179 @@
+import { expect } from "chai";
+import { network } from "hardhat";
+const { ethers } = await network.create();
+
+const WETH = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
+const VAULT = "0xBA12222222228d8Ba445958a75a0704d566BF2C8";
+
+async function deployFixture(bonus, tokenName = "MockMintableToken", tokenArgs = [], ownerIsBuyRouter = false) {
+  const [owner, other] = await ethers.getSigners();
+  await ethers.provider.send("hardhat_setBalance", [owner.address, ethers.toBeHex(ethers.parseEther("100"))]);
+  const Token = await ethers.getContractFactory(tokenName);
+  const intermediate = await Token.deploy(...tokenArgs);
+  const Router = await ethers.getContractFactory("MockSwapRouter");
+  const buy = await Router.deploy(true, 0);
+  const sell = await Router.deploy(false, bonus);
+  const Executor = await ethers.getContractFactory("AutoArb");
+  const executor = await Executor.deploy(ownerIsBuyRouter ? await buy.getAddress() : owner.address);
+  const weth = new ethers.Contract(WETH, [
+    "function deposit() payable",
+    "function transfer(address,uint256) returns (bool)",
+    "function balanceOf(address) view returns (uint256)"
+  ], owner);
+  await weth.deposit({ value: ethers.parseEther("0.02") });
+  await weth.transfer(await sell.getAddress(), ethers.parseEther("0.02"));
+  if (ownerIsBuyRouter) {
+    await buy.callTarget(await executor.getAddress(), executor.interface.encodeFunctionData("setRouterApproval", [await buy.getAddress(), true]));
+    await buy.callTarget(await executor.getAddress(), executor.interface.encodeFunctionData("setRouterApproval", [await sell.getAddress(), true]));
+    await buy.callTarget(await executor.getAddress(), executor.interface.encodeFunctionData("setMaxLoanAmount", [WETH, ethers.parseEther("0.01")]));
+  } else {
+    await executor.setRouterApproval(await buy.getAddress(), true);
+    await executor.setRouterApproval(await sell.getAddress(), true);
+    await executor.setMaxLoanAmount(WETH, ethers.parseEther("0.01"));
+  }
+  return { owner, other, executor, intermediate, buy, sell, weth };
+}
+
+async function tradeFor(fixture, overrides = {}) {
+  const block = await ethers.provider.getBlock("latest");
+  const amount = ethers.parseEther("0.01");
+  return {
+    tokenIn: WETH,
+    tokenOut: await fixture.intermediate.getAddress(),
+    routerBuy: await fixture.buy.getAddress(),
+    routerSell: await fixture.sell.getAddress(),
+    buyFee: 3000,
+    sellFee: 500,
+    buyOnAlgebra: false,
+    sellOnAlgebra: false,
+    amount,
+    minProfit: ethers.parseEther("0.0005"),
+    deadline: BigInt(block.timestamp + 120),
+    minBuyAmountOut: amount * 1000n,
+    minSellAmountOut: amount + ethers.parseEther("0.0005"),
+    balanceBefore: 0n,
+    ...overrides
+  };
+}
+
+describe("Arbitrum fork: Balancer flash-loan execution simulation", function () {
+  this.timeout(180000);
+
+  before(async function () {
+    const net = await ethers.provider.getNetwork();
+    expect(net.chainId).to.equal(42161n);
+    const vault = new ethers.Contract(VAULT, ["function getProtocolFeesCollector() view returns (address)"], ethers.provider);
+    const collectorAddress = await vault.getProtocolFeesCollector();
+    expect(collectorAddress).not.to.equal(ethers.ZeroAddress);
+    const collector = new ethers.Contract(collectorAddress, ["function getFlashLoanFeePercentage() view returns (uint256)"], ethers.provider);
+    expect(await collector.getFlashLoanFeePercentage()).to.be.gte(0n);
+  });
+
+  it("deploys executor and completes a simulated two-router Balancer round trip", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    const before = await fixture.weth.balanceOf(fixture.owner.address);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.emit(fixture.executor, "ArbitrageExecuted");
+    expect(await fixture.weth.balanceOf(fixture.owner.address)).to.be.gt(before);
+  });
+
+  it("rejects a non-owner trade caller", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await expect(fixture.executor.connect(fixture.other).executeTrade(await tradeFor(fixture))).to.be.revertedWith("NOT_OWNER");
+  });
+
+  it("rejects a non-Balancer callback caller", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await expect(fixture.executor.receiveFlashLoan([], [], [], "0x")).to.be.revertedWith("NOT_BALANCER");
+  });
+
+  it("rejects a callback from the Vault when no flash loan is active", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await ethers.provider.send("hardhat_impersonateAccount", [VAULT]);
+    await ethers.provider.send("hardhat_setBalance", [VAULT, ethers.toBeHex(ethers.parseEther("1"))]);
+    try {
+      const vaultSigner = await ethers.getSigner(VAULT);
+      await expect(fixture.executor.connect(vaultSigner).receiveFlashLoan([WETH], [1n], [0n], "0x")).to.be.revertedWith("BAD_CALLBACK");
+    } finally {
+      await ethers.provider.send("hardhat_stopImpersonatingAccount", [VAULT]);
+    }
+  });
+
+  it("blocks nested executeTrade reentrancy from an approved router", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"), "MockMintableToken", [], true);
+    const trade = await tradeFor(fixture);
+    await fixture.buy.configureReentry(await fixture.executor.getAddress(), fixture.executor.interface.encodeFunctionData("executeTrade", [trade]));
+    await expect(fixture.buy.callTarget(await fixture.executor.getAddress(), fixture.executor.interface.encodeFunctionData("executeTrade", [trade]))).to.emit(fixture.executor, "ArbitrageExecuted");
+    expect(await fixture.buy.lastReentryAttempted()).to.equal(true);
+    expect(await fixture.buy.lastReentrySucceeded()).to.equal(false);
+  });
+
+  it("blocks owner-only administrative changes during an active trade", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"), "MockMintableToken", [], true);
+    await fixture.buy.configureReentry(await fixture.executor.getAddress(), fixture.executor.interface.encodeFunctionData("setPaused", [true]));
+    await fixture.buy.callTarget(await fixture.executor.getAddress(), fixture.executor.interface.encodeFunctionData("executeTrade", [await tradeFor(fixture)]));
+    expect(await fixture.buy.lastReentryAttempted()).to.equal(true);
+    expect(await fixture.buy.lastReentrySucceeded()).to.equal(false);
+    expect(await fixture.executor.paused()).to.equal(false);
+  });
+
+  it("supports an ERC-20 that returns no data from approve and transfer", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"), "MockNoReturnToken");
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.emit(fixture.executor, "ArbitrageExecuted");
+  });
+
+  it("fails closed when an intermediate token charges transfer fees", async function () {
+    const fixture = await deployFixture(0n, "MockFeeOnTransferToken", [100]);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture, {
+      minSellAmountOut: ethers.parseEther("0.0105")
+    }))).to.be.revertedWith("MOCK_MIN_OUT");
+  });
+
+  it("enforces the measured first-leg minimum even if a router misreports success", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture, {
+      minBuyAmountOut: ethers.parseEther("11")
+    }))).to.be.revertedWith("BUY_MIN_OUT_NOT_MET");
+  });
+
+  it("reverts atomically when the second leg cannot meet its minimum output", async function () {
+    const fixture = await deployFixture(0n);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("MOCK_MIN_OUT");
+  });
+
+  it("reverts when gross proceeds cannot cover the flash loan fee and minimum profit", async function () {
+    const fixture = await deployFixture(0n);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture, {
+      minSellAmountOut: ethers.parseEther("0.01")
+    }))).to.be.revertedWith("MIN_PROFIT_NOT_MET");
+  });
+
+
+  it("rejects execution while paused", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await fixture.executor.setPaused(true);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("PAUSED");
+  });
+
+  it("rejects a router that is not allowlisted", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await fixture.executor.setRouterApproval(await fixture.buy.getAddress(), false);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("ROUTER_NOT_APPROVED");
+  });
+
+  it("rejects a flash-loan amount above the configured cap", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await fixture.executor.setMaxLoanAmount(WETH, ethers.parseEther("0.005"));
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("LOAN_LIMIT");
+  });
+
+  it("rejects a zero-output first swap", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await fixture.buy.setForceZeroOutput(true);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("NO_INTERMEDIATE_OUTPUT");
+  });
+
+  it("rejects an expired trade deadline", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture, { deadline: 1n }))).to.be.revertedWith("BAD_DEADLINE");
+  });
+});
