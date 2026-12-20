@@ -11,7 +11,7 @@
     "preflight": "node src/preflight.js",
     "deploy:arbitrum": "hardhat run scripts/deploy.js --network arbitrumOne",
     "verify:arbitrum": "node scripts/verify-arbitrum-venues.js",
-    "test:fork": "ARB_FORK_TEST=true hardhat test test/fork"
+    "test:fork": "ARB_FORK_TEST=true hardhat test test/fork/*.test.js"
   },
   "engines": {
     "node": ">=20"
