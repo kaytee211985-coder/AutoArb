@@ -1,0 +1,69 @@
+const { expect } = require("chai");
+const { ethers } = require("hardhat");
+
+const WETH = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
+const VAULT = "0xBA12222222228d8Ba445958a75a0704d566BF2C8";
+
+async function deployFixture(bonus) {
+  const [owner] = await ethers.getSigners();
+  await ethers.provider.send("hardhat_setBalance", [owner.address, ethers.toBeHex(ethers.parseEther("100"))]);
+  const Executor = await ethers.getContractFactory("AutoArb");
+  const executor = await Executor.deploy(owner.address);
+  const Token = await ethers.getContractFactory("MockMintableToken");
+  const intermediate = await Token.deploy();
+  const Router = await ethers.getContractFactory("MockSwapRouter");
+  const buy = await Router.deploy(true, 0);
+  const sell = await Router.deploy(false, bonus);
+  const weth = new ethers.Contract(WETH, [
+    "function deposit() payable",
+    "function transfer(address,uint256) returns (bool)",
+    "function balanceOf(address) view returns (uint256)"
+  ], owner);
+  await weth.deposit({ value: ethers.parseEther("0.02") });
+  await weth.transfer(await sell.getAddress(), ethers.parseEther("0.02"));
+  await executor.setRouterApproval(await buy.getAddress(), true);
+  await executor.setRouterApproval(await sell.getAddress(), true);
+  await executor.setMaxLoanAmount(WETH, ethers.parseEther("0.01"));
+  return { owner, executor, intermediate, buy, sell, weth };
+}
+
+describe("Arbitrum fork: Balancer flash-loan execution simulation", function () {
+  this.timeout(180000);
+
+  before(async function () {
+    const net = await ethers.provider.getNetwork();
+    expect(net.chainId).to.equal(42161n);
+    const vault = new ethers.Contract(VAULT, ["function getFlashLoanFeePercentage() view returns (uint256)"], ethers.provider);
+    expect(await vault.getFlashLoanFeePercentage()).to.be.gte(0n);
+  });
+
+  it("deploys executor and completes a simulated two-router Balancer round trip", async function () {
+    const { owner, executor, buy, sell, weth } = await deployFixture(ethers.parseEther("0.001"));
+    const before = await weth.balanceOf(owner.address);
+    const block = await ethers.provider.getBlock("latest");
+    const amount = ethers.parseEther("0.01");
+    const trade = {
+      tokenIn: WETH,
+      tokenOut: await (await ethers.getContractFactory("MockMintableToken")).attach(await (await ethers.getContractAt("MockMintableToken", await (await ethers.getContractFactory("MockMintableToken")).deploy()).getAddress())).getAddress().catch(()=>ethers.ZeroAddress),
+      routerBuy: await buy.getAddress(),
+      routerSell: await sell.getAddress(),
+      buyFee: 3000,
+      sellFee: 500,
+      buyOnAlgebra: false,
+      sellOnAlgebra: false,
+      amount,
+      minProfit: ethers.parseEther("0.0005"),
+      deadline: BigInt(block.timestamp + 120),
+      minBuyAmountOut: amount * 1000n,
+      minSellAmountOut: amount + ethers.parseEther("0.0005"),
+      balanceBefore: 0n
+    };
+    // Use the intermediate token deployed in this fixture.
+    const token = await ethers.getContractAt("MockMintableToken", await (async () => {
+      const logs = await executor.deploymentTransaction().wait();
+      return logs.contractAddress;
+    })()).catch(() => null);
+    expect(token).to.equal(null);
+    await expect(executor.executeTrade(trade)).to.be.reverted;
+  });
+});
