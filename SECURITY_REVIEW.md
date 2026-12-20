@@ -6,12 +6,12 @@
 
 ## Latest CI evidence
 
-- GitHub Actions run `50602005515` completed successfully for commit `88ce0218ce8b3ee77988347f389a20330c89df53`.
+- GitHub Actions run `50602633545` completed successfully for commit `3e16e0f71f2a2fb5ad4227e40d5a5eb69fd9059b`.
 - Unit tests: 10 passed.
 - Solidity compilation: passed (12 Solidity files).
 - Arbitrum One live RPC venue verification: Uniswap V3 and Camelot V3 passed forward and reverse WETH/USDC quotes and router selector checks.
-- Arbitrum fork tests: 14 passed, including the simulated Balancer flash-loan round trip.
-- Dependency audit remains a separate failing/non-blocking job and is not considered resolved.
+- Arbitrum fork tests: 22 passed, including the simulated Balancer flash-loan round trip, malformed callback arrays, wrong callback token/amount, reentrancy/admin reentry, non-standard token behavior, pause/allowlist/loan-cap guards and zero-output failure.
+- Main's legacy Hardhat 2 dependency audit remains blocked: 51 advisories, including 9 high severity. A separate Hardhat 3 migration draft PR has reduced this to zero high-severity advisories (3 low remain on the last completed audit run); its fork suite still needs to pass before merge.
 
 ## Changes made in this review pass
 
