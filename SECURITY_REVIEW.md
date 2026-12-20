@@ -11,7 +11,7 @@
 - Solidity compilation: passed (12 Solidity files).
 - Arbitrum One live RPC venue verification: Uniswap V3 and Camelot V3 passed forward and reverse WETH/USDC quotes and router selector checks.
 - Arbitrum fork tests: 23 passed, including a full simulated Balancer flash-loan callback that executes the actual Uniswap SwapRouter02 buy leg and Camelot Algebra V1.9 sell leg, then intentionally reverts at the minimum-profit guard. Additional tests cover malformed callback arrays, wrong callback token/amount, reentrancy/admin reentry, non-standard token behavior, pause/allowlist/loan-cap guards and zero-output failure.
-- Main's legacy Hardhat 2 dependency audit remains blocked: 51 advisories, including 9 high severity. A separate Hardhat 3 migration draft PR has reduced this to zero high-severity advisories (3 low remain on the last completed audit run); its fork suite still needs to pass before merge.
+- PR #2 migrated main to Hardhat 3.25.0 with a committed lockfile. Its CI passed `npm ci`, `npm audit --audit-level=low` with zero vulnerabilities, compilation, RPC verification and all 23 fork tests.
 
 ## Changes made in this review pass
 
@@ -29,7 +29,7 @@
 2. **Real-router fork simulation passed, but the route is not profitable.** The test executed both deployed Uniswap SwapRouter02 and Camelot Algebra V1.9 router legs through the actual Balancer flash-loan callback. It reached the final minimum-profit check and reverted as expected. This validates ABI/calldata compatibility under forked state, not a profitable route or live readiness.
 3. **Mock-router success and real-router loss-path tests pass.** One test completes a profitable two-router Balancer round trip using controlled mock routers. A separate test executes the real Uniswap/Camelot swap legs on the fork and expects the on-chain minimum-profit guard to revert, so no trade state persists.
 4. **No independent security audit.** This source has not been audited by a separate qualified smart-contract security firm. The in-repository engineering review and passing fork tests are not an independent audit. Do not fund or use it for live trading.
-5. **Dependency migration is not yet on main.** Main's Hardhat 2 lockfile still reports 51 advisories including 9 high. The isolated Hardhat 3 migration branch reports zero vulnerabilities and passes compile, RPC verification and fork tests. It must be brought up to date with the final main test suite and merged before main's dependency risk is cleared.
+5. **Dependency audit passed on the merged toolchain.** Main now uses Hardhat 3.25.0, the maintained Ethers/Mocha toolbox, and a committed lockfile. PR CI reported zero npm vulnerabilities. Re-run the audit on every dependency update.
 
 ### High
 
@@ -52,7 +52,7 @@
 A release is blocked until all are true:
 
 - CI install, unit tests and Solidity compile pass.
-- Main must use the tested Hardhat 3 dependency graph with zero npm audit vulnerabilities; the isolated migration branch currently satisfies this, but it is not yet merged.
+- The merged Hardhat 3 dependency graph must continue to pass `npm ci` and `npm audit --audit-level=low`.
 - Read-only Arbitrum RPC checks pass for every enabled DEX, including a successful pool lookup and quote.
 - Exact deployed router ABI compatibility is confirmed for each enabled router.
 - Arbitrum fork tests pass both a successful mock-router flash-loan round trip and a real Uniswap/Camelot router round trip that reaches the expected minimum-profit revert. A profitable real-router execution is not demonstrated.
