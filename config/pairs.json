@@ -19,5 +19,7 @@
   ],
   "pollIntervalMs": 12000,
   "minGrossSpreadBps": 15,
-  "estimatedGasUnitsPerRoute": 450000
+  "estimatedGasUnitsPerRoute": 450000,
+  "slippageReserveBps": 20,
+  "gasSafetyMultiplierBps": 15000
 }
