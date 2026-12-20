@@ -30,8 +30,8 @@ Obtain an independent security assessment of the AutoArb flash-loan arbitrage ex
 - Read-only Arbitrum RPC checks have returned forward and reverse WETH/USDC quotes for Uniswap V3 and Camelot V3.
 - Deployed router bytecode contains the expected `exactInputSingle` selectors: Uniswap `0x04e45aaf`; Camelot `0xbc651188`.
 - Camelot router factory and wrapped-native-token getters match the configured deployment.
-- The Arbitrum fork suite passed 22 tests, including a simulated Balancer flash-loan round trip using controlled mock swap routers and the real forked Balancer Vault/WETH. It also tests malformed callback arrays, wrong token/amount, reentrancy/admin reentry, non-standard token behavior, pause, router allowlist, loan cap, slippage/profit and deadline failures.
-- The mock-router round trip does not prove that a real Uniswap/Camelot route will execute successfully or profitably.
+- The Arbitrum fork suite passed 23 tests. It includes a successful mock-router Balancer flash-loan round trip and a real Uniswap-to-Camelot two-router execution that reaches the minimum-profit guard and intentionally reverts. It also tests malformed callback arrays, wrong token/amount, reentrancy/admin reentry, no-return and fee-on-transfer tokens, pause, router allowlist, loan cap, zero output, slippage/profit and deadline failures.
+- The real-router fork test proves both router calls accept the executor's calldata under forked state, but the tested route is loss-making and intentionally reverts. It does not demonstrate a profitable real route.
 - The main Hardhat 2 branch still has 51 npm advisories including 9 high. A separate Hardhat 3 migration branch currently reports zero npm audit findings on the last completed audit run, but its Arbitrum fork compatibility and final lockfile must pass before merge.
 - The source has not yet received an independent audit.
 
