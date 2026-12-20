@@ -80,7 +80,8 @@ async function main() {
       }
       const eligibleRoutes = routes.filter(route => route.grossProfitBps >= minGrossSpreadBps);
       eligibleRoutes.sort((a, b) => a.grossProfit > b.grossProfit ? -1 : a.grossProfit < b.grossProfit ? 1 : 0);
-      if (eligibleRoutes.length) {\n        const best = eligibleRoutes[0];
+      if (eligibleRoutes.length) {
+        const best = eligibleRoutes[0];
         log.info({
           pair: pair.symbol,
           buyVenue: best.buyVenue,
@@ -91,7 +92,8 @@ async function main() {
           expectedReturn: best.expectedReturn.toString(),
           grossProfit: best.grossProfit.toString(),
           grossProfitBps: best.grossProfitBps,
-          candidateRoutes: eligibleRoutes.length,\n          minGrossSpreadBps,
+          candidateRoutes: eligibleRoutes.length,
+          minGrossSpreadBps,
           warning: "Gross quote only: gas, flash-loan fee, MEV, slippage and execution risk are not deducted"
         }, "Positive gross arbitrage quote candidate");
       } else {
