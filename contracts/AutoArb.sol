@@ -41,7 +41,7 @@ contract AutoArb is IFlashLoanRecipient {
     event PauseChanged(bool paused);
     event ArbitrageExecuted(address indexed token, uint256 amount, uint256 fee, uint256 profit);
 
-    modifier onlyOwner() { require(msg.sender == owner, "NOT_OWNER"); _; }
+    modifier onlyOwner() { require(msg.sender == owner, "NOT_OWNER"); require(!inFlight, "TRADE_IN_PROGRESS"); _; }
     modifier nonReentrant() { require(!inFlight, "REENTRANT"); inFlight = true; _; inFlight = false; }
 
     constructor(address initialOwner) {
@@ -127,6 +127,7 @@ contract AutoArb is IFlashLoanRecipient {
             IUniswapV3Router02(t.routerBuy).exactInputSingle(IUniswapV3Router02.ExactInputSingleParams(t.tokenIn,t.tokenOut,t.buyFee,address(this),t.amount,t.minBuyAmountOut,0));
         }
         amountOut = IERC20(t.tokenOut).balanceOf(address(this)) - balanceBefore;
+        require(amountOut >= t.minBuyAmountOut, "BUY_MIN_OUT_NOT_MET");
     }
     function _swapSell(Trade memory t, uint256 amountIn) internal {
         _safeApprove(t.tokenOut, t.routerSell, amountIn);
