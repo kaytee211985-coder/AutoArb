@@ -62,8 +62,8 @@ async function main() {
       if (!tested.length) throw new Error("pool exists but quoter call returned no successful quote");
       console.log(JSON.stringify({venue:venue.id,status:"quote-interface-pass",routerBytecode:true,factoryBytecode:true,quoterBytecode:true,quotes:tested,enabledInScanner:venue.enabled}));
     } catch (error) {
-      failures++;
-      console.log(JSON.stringify({venue:venue.id,status:"failed",enabledInScanner:venue.enabled,error:error.shortMessage||error.message}));
+      if (venue.enabled) failures++;
+      console.log(JSON.stringify({venue:venue.id,status:venue.enabled?"failed-enabled":"failed-disabled-candidate",enabledInScanner:venue.enabled,error:error.shortMessage||error.message}));
     }
   }
   if (failures) process.exitCode=1;
