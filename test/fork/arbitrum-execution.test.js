@@ -3,6 +3,11 @@ const { ethers } = require("hardhat");
 
 const WETH = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
 const VAULT = "0xBA12222222228d8Ba445958a75a0704d566BF2C8";
+const USDC = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+const UNISWAP_ROUTER = "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45";
+const UNISWAP_QUOTER = "0x61fFE014bA17989E743c5F6cB21bF9697530B21e";
+const CAMELOT_ROUTER = "0x1F721E2E82F6676FCE4eA07A5958cF098D339e18";
+const CAMELOT_QUOTER = "0x0Fc73040b26E9bC8514fA028D998E73A254Fa76E";
 
 async function deployFixture(bonus, tokenName = "MockMintableToken", tokenArgs = [], ownerIsBuyRouter = false) {
   const [owner, other] = await ethers.getSigners();
@@ -87,7 +92,52 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
     expect(await collector.getFlashLoanFeePercentage()).to.be.gte(0n);
   });
 
-  it("deploys executor and completes a simulated two-router Balancer round trip", async function () {
+
+  it("executes both real Uniswap and Camelot router legs on the fork before expected profit guard reverts", async function () {
+    const [owner] = await ethers.getSigners();
+    const Executor = await ethers.getContractFactory("AutoArb");
+    const executor = await Executor.deploy(owner.address);
+    await executor.setRouterApproval(UNISWAP_ROUTER, true);
+    await executor.setRouterApproval(CAMELOT_ROUTER, true);
+    const amount = ethers.parseEther("0.01");
+    await executor.setMaxLoanAmount(WETH, amount);
+
+    const uniswapQuoter = new ethers.Contract(UNISWAP_QUOTER, [
+      "function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)"
+    ], ethers.provider);
+    const [usdcOut] = await uniswapQuoter.quoteExactInputSingle.staticCall({
+      tokenIn: WETH, tokenOut: USDC, amountIn: amount, fee: 500, sqrtPriceLimitX96: 0
+    });
+
+    const camelotQuoter = new ethers.Contract(CAMELOT_QUOTER, [
+      "function quoteExactInputSingle(address tokenIn,address tokenOut,uint256 amountIn,uint160 limitSqrtPrice) returns (uint256 amountOut,uint16 fee)"
+    ], ethers.provider);
+    const [wethOut] = await camelotQuoter.quoteExactInputSingle.staticCall(USDC, WETH, usdcOut, 0);
+
+    const block = await ethers.provider.getBlock("latest");
+    const trade = {
+      tokenIn: WETH,
+      tokenOut: USDC,
+      routerBuy: UNISWAP_ROUTER,
+      routerSell: CAMELOT_ROUTER,
+      buyFee: 500,
+      sellFee: 100,
+      buyOnAlgebra: false,
+      sellOnAlgebra: true,
+      amount,
+      minProfit: ethers.parseEther("0.0005"),
+      deadline: BigInt(block.timestamp + 120),
+      minBuyAmountOut: usdcOut * 9990n / 10000n,
+      minSellAmountOut: wethOut * 9990n / 10000n,
+      balanceBefore: 0n
+    };
+
+    // Both real routers should accept the executor's calldata and complete their swaps.
+    // The transaction is intentionally reverted at the final profit guard because the
+    // quoted round trip is not expected to earn the configured 0.0005 WETH minimum.
+    await expect(executor.executeTrade(trade)).to.be.revertedWith("MIN_PROFIT_NOT_MET");
+  });
+\n  it("deploys executor and completes a simulated two-router Balancer round trip", async function () {
     const fixture = await deployFixture(ethers.parseEther("0.001"));
     const before = await fixture.weth.balanceOf(fixture.owner.address);
     await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.emit(fixture.executor, "ArbitrageExecuted");
