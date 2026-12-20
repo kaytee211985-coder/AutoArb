@@ -1,0 +1,68 @@
+{
+  "chainId": 42161,
+  "network": "Arbitrum One",
+  "venues": [
+    {
+      "id": "uniswap-v3",
+      "name": "Uniswap V3",
+      "enabled": true,
+      "adapter": "uniswap-v3-quoter-v2",
+      "factory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+      "router": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+      "quoter": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e",
+      "source": "https://developers.uniswap.org/docs/protocols/v3/deployments/v3-arbitrum-deployments"
+    },
+    {
+      "id": "camelot-v3",
+      "name": "Camelot V3",
+      "enabled": true,
+      "adapter": "algebra-v1-quoter",
+      "factory": "0x1a3c9B1d2F0529D97f2afC5136Cc23e58f1FD35B",
+      "router": "0x1F721E2E82F6676FCE4eA07A5958cF098D339e18",
+      "quoter": "0x0Fc73040b26E9bC8514fA028D998E73A254Fa76E",
+      "source": "https://docs.camelot.exchange/contracts/arbitrum/one-mainnet/"
+    },
+    {
+      "id": "ramses-v3",
+      "name": "Ramses V3",
+      "enabled": true,
+      "adapter": "uniswap-v3-quoter-v2",
+      "factory": "0xd0019e86edB35E1fedaaB03aED5c3c60f115d28b",
+      "router": "0x4730e03EB4a58A5e20244062D5f9A99bCf5770a6",
+      "quoter": "0x00d4FeA3Dd90C4480992f9c7Ea13b8a6A8F7E124",
+      "source": "https://docs.ramses.exchange/pages/contract-addresses"
+    },
+    {
+      "id": "uniswap-v4",
+      "name": "Uniswap V4",
+      "enabled": false,
+      "adapter": "uniswap-v4-poolmanager",
+      "factory": null,
+      "router": "0xa51afafe0263b40edaef0df8781ea9aa03e381a3",
+      "quoter": "0x8928074CA1b241D8Ec02815881c1Af11E8bC5219",
+      "reason": "Requires a dedicated V4 unlock/callback execution adapter; not compatible with the current two-router V3 flash-loan executor.",
+      "source": "https://github.com/Uniswap/docs/blob/main/content/protocols/v4/deployments.mdx"
+    },
+    {
+      "id": "sushiswap-v3",
+      "name": "SushiSwap V3",
+      "enabled": false,
+      "adapter": "uniswap-v3-fork",
+      "factory": "0x1af415a1...03D82231e",
+      "router": null,
+      "quoter": null,
+      "reason": "Arbitrum factory is labelled on Arbiscan, but exact current router and quoter addresses have not yet been verified from primary deployment documentation.",
+      "source": "https://arbiscan.io/accounts/label/sushiswap"
+    },
+    {
+      "id": "sushiswap-v2",
+      "name": "SushiSwap V2",
+      "enabled": false,
+      "adapter": "uniswap-v2-router",
+      "factory": null,
+      "router": null,
+      "quoter": null,
+      "reason": "Exact Arbitrum deployment addresses and execution interface must be verified before enabling."
+    }
+  ]
+}
