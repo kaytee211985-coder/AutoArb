@@ -146,7 +146,31 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
     }))).to.be.revertedWith("MIN_PROFIT_NOT_MET");
   });
 
-  it("rejects an expired trade deadline", async function () {
+
+  it("rejects execution while paused", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await fixture.executor.setPaused(true);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("PAUSED");
+  });
+
+  it("rejects a router that is not allowlisted", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await fixture.executor.setRouterApproval(await fixture.buy.getAddress(), false);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("ROUTER_NOT_APPROVED");
+  });
+
+  it("rejects a flash-loan amount above the configured cap", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await fixture.executor.setMaxLoanAmount(WETH, ethers.parseEther("0.005"));
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("LOAN_LIMIT");
+  });
+
+  it("rejects a zero-output first swap", async function () {
+    const fixture = await deployFixture(ethers.parseEther("0.001"));
+    await fixture.buy.setForceZeroOutput(true);
+    await expect(fixture.executor.executeTrade(await tradeFor(fixture))).to.be.revertedWith("NO_INTERMEDIATE_OUTPUT");
+  });
+\n  it("rejects an expired trade deadline", async function () {
     const fixture = await deployFixture(ethers.parseEther("0.001"));
     await expect(fixture.executor.executeTrade(await tradeFor(fixture, { deadline: 1n }))).to.be.revertedWith("BAD_DEADLINE");
   });
