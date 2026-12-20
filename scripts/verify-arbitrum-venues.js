@@ -42,12 +42,6 @@ async function main() {
         const nativeData = await provider.call({to:venue.router,data:ALGEBRA_ROUTER.encodeFunctionData("WNativeToken")});
         const [wrappedNative] = ALGEBRA_ROUTER.decodeFunctionResult("WNativeToken",nativeData);
         if (wrappedNative.toLowerCase() !== pair.tokenIn.toLowerCase()) throw new Error(`router WNativeToken mismatch: ${wrappedNative}`);
-        const routerFactoryRaw=await provider.call({to:venue.router,data:ALGEBRA_ROUTER.encodeFunctionData("factory")});
-        const [boundFactory]=ALGEBRA_ROUTER.decodeFunctionResult("factory",routerFactoryRaw);
-        if(boundFactory.toLowerCase()!==venue.factory.toLowerCase()) throw new Error(`router factory mismatch: ${boundFactory}`);
-        const wrappedNativeRaw=await provider.call({to:venue.router,data:ALGEBRA_ROUTER.encodeFunctionData("WNativeToken")});
-        const [wrappedNative]=ALGEBRA_ROUTER.decodeFunctionResult("WNativeToken",wrappedNativeRaw);
-        if(wrappedNative.toLowerCase()!==pair.tokenIn.toLowerCase()) throw new Error(`router WNativeToken mismatch: ${wrappedNative}`);
         const data=ALGEBRA_FACTORY.encodeFunctionData("poolByPair",[pair.tokenIn,pair.tokenOut]);
         const raw=await provider.call({to:venue.factory,data});
         const [pool]=ALGEBRA_FACTORY.decodeFunctionResult("poolByPair",raw);
