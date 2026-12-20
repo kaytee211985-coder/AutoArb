@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {IVault} from "@balancer-labs/v2-interfaces/contracts/vault/IVault.sol";
+import {IFlashLoanRecipient} from "@balancer-labs/v2-interfaces/contracts/vault/IFlashLoanRecipient.sol";
+import {IERC20} from "@balancer-labs/v2-interfaces/contracts/solidity-utils/openzeppelin/IERC20.sol";
+
+interface IUniswapV3Router {
+    struct ExactInputSingleParams { address tokenIn; address tokenOut; uint24 fee; address recipient; uint256 deadline; uint256 amountIn; uint256 amountOutMinimum; uint160 sqrtPriceLimitX96; }
+    function exactInputSingle(ExactInputSingleParams calldata params) external payable returns (uint256);
+}
+interface IAlgebraRouter {
+    struct ExactInputSingleParams { address tokenIn; address tokenOut; address recipient; uint256 deadline; uint256 amountIn; uint256 amountOutMinimum; uint160 limitSqrtPrice; }
+    function exactInputSingle(ExactInputSingleParams calldata params) external payable returns (uint256);
+}
+
+/// @notice Owner-operated two-leg Balancer V2 flash-loan arbitrage executor.
+/// @dev Trades revert unless principal, actual Balancer fee and minProfit are repaid.
+contract AutoArb is IFlashLoanRecipient {
+    IVault public constant BALANCER_VAULT = IVault(0xBA12222222228d8Ba445958a75a0704d566BF2C8);
+    address public owner;
+    bool public paused;
+    bool private inFlight;
+    mapping(address => bool) public approvedRouter;
+
+    struct Trade {
+        address tokenIn; address tokenOut; address routerBuy; address routerSell;
+        uint24 buyFee; uint24 sellFee; bool buyOnAlgebra; bool sellOnAlgebra;
+        uint256 amount; uint256 minProfit; uint256 deadline; uint256 balanceBefore;
+    }
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+    event RouterApproval(address indexed router, bool approved);
+    event PauseChanged(bool paused);
+    event ArbitrageExecuted(address indexed token, uint256 amount, uint256 fee, uint256 profit);
+
+    modifier onlyOwner() { require(msg.sender == owner, "NOT_OWNER"); _; }
+    modifier nonReentrant() { require(!inFlight, "REENTRANT"); inFlight = true; _; inFlight = false; }
+
+    constructor(address initialOwner) {
+        require(initialOwner != address(0), "ZERO_OWNER");
+        owner = initialOwner;
+        emit OwnershipTransferred(address(0), initialOwner);
+    }
+
+    function setRouterApproval(address router, bool approved) external onlyOwner {
+        require(router != address(0), "ZERO_ROUTER");
+        approvedRouter[router] = approved;
+        emit RouterApproval(router, approved);
+    }
+    function setPaused(bool value) external onlyOwner { paused = value; emit PauseChanged(value); }
+    function transferOwnership(address newOwner) external onlyOwner {
+        require(newOwner != address(0), "ZERO_OWNER");
+        emit OwnershipTransferred(owner, newOwner); owner = newOwner;
+    }
+
+    function executeTrade(Trade calldata trade) external onlyOwner nonReentrant {
+        require(!paused, "PAUSED");
+        require(trade.tokenIn != address(0) && trade.tokenOut != address(0) && trade.tokenIn != trade.tokenOut, "BAD_TOKENS");
+        require(trade.routerBuy != trade.routerSell, "SAME_ROUTER");
+        require(approvedRouter[trade.routerBuy] && approvedRouter[trade.routerSell], "ROUTER_NOT_APPROVED");
+        require(trade.amount > 0 && trade.minProfit > 0, "ZERO_AMOUNT_OR_PROFIT");
+        require(trade.deadline >= block.timestamp && trade.deadline <= block.timestamp + 120, "BAD_DEADLINE");
+
+        Trade memory request = trade;
+        request.balanceBefore = IERC20(trade.tokenIn).balanceOf(address(this));
+        IERC20[] memory tokens = new IERC20[](1);
+        tokens[0] = IERC20(trade.tokenIn);
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = trade.amount;
+        BALANCER_VAULT.flashLoan(this, tokens, amounts, abi.encode(request));
+    }
+
+    function receiveFlashLoan(IERC20[] memory tokens, uint256[] memory amounts, uint256[] memory feeAmounts, bytes memory userData) external override {
+        require(msg.sender == address(BALANCER_VAULT), "NOT_BALANCER");
+        require(inFlight && tokens.length == 1 && amounts.length == 1 && feeAmounts.length == 1, "BAD_CALLBACK");
+        Trade memory trade = abi.decode(userData, (Trade));
+        require(address(tokens[0]) == trade.tokenIn && amounts[0] == trade.amount, "LOAN_MISMATCH");
+        require(block.timestamp <= trade.deadline, "EXPIRED");
+
+        _swapBuy(trade);
+        uint256 intermediate = IERC20(trade.tokenOut).balanceOf(address(this));
+        require(intermediate > 0, "NO_INTERMEDIATE_OUTPUT");
+        _swapSell(trade, intermediate);
+
+        uint256 repayment = amounts[0] + feeAmounts[0];
+        uint256 requiredBalance = trade.balanceBefore + repayment + trade.minProfit;
+        require(IERC20(trade.tokenIn).balanceOf(address(this)) >= requiredBalance, "MIN_PROFIT_NOT_MET");
+        _safeTransfer(trade.tokenIn, address(BALANCER_VAULT), repayment);
+        uint256 profit = IERC20(trade.tokenIn).balanceOf(address(this)) - trade.balanceBefore;
+        if (profit > 0) _safeTransfer(trade.tokenIn, owner, profit);
+        emit ArbitrageExecuted(trade.tokenIn, amounts[0], feeAmounts[0], profit);
+    }
+
+    function _swapBuy(Trade memory t) internal {
+        _safeApprove(t.tokenIn, t.routerBuy, t.amount);
+        if (t.buyOnAlgebra) {
+            IAlgebraRouter(t.routerBuy).exactInputSingle(IAlgebraRouter.ExactInputSingleParams(t.tokenIn,t.tokenOut,address(this),t.deadline,t.amount,1,0));
+        } else {
+            IUniswapV3Router(t.routerBuy).exactInputSingle(IUniswapV3Router.ExactInputSingleParams(t.tokenIn,t.tokenOut,t.buyFee,address(this),t.deadline,t.amount,1,0));
+        }
+    }
+    function _swapSell(Trade memory t, uint256 amountIn) internal {
+        _safeApprove(t.tokenOut, t.routerSell, amountIn);
+        if (t.sellOnAlgebra) {
+            IAlgebraRouter(t.routerSell).exactInputSingle(IAlgebraRouter.ExactInputSingleParams(t.tokenOut,t.tokenIn,address(this),t.deadline,amountIn,1,0));
+        } else {
+            IUniswapV3Router(t.routerSell).exactInputSingle(IUniswapV3Router.ExactInputSingleParams(t.tokenOut,t.tokenIn,t.sellFee,address(this),t.deadline,amountIn,1,0));
+        }
+    }
+
+    function rescueToken(address token, uint256 amount) external onlyOwner {
+        require(!inFlight, "TRADE_IN_PROGRESS"); _safeTransfer(token, owner, amount);
+    }
+    function _safeApprove(address token, address spender, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(IERC20.approve.selector, spender, 0));
+        require(ok && (data.length == 0 || abi.decode(data, (bool))), "APPROVE_RESET_FAILED");
+        (ok, data) = token.call(abi.encodeWithSelector(IERC20.approve.selector, spender, amount));
+        require(ok && (data.length == 0 || abi.decode(data, (bool))), "APPROVE_FAILED");
+    }
+    function _safeTransfer(address token, address to, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(IERC20.transfer.selector, to, amount));
+        require(ok && (data.length == 0 || abi.decode(data, (bool))), "TRANSFER_FAILED");
+    }
+}
