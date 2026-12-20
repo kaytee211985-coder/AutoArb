@@ -61,8 +61,11 @@ describe("Arbitrum fork: Balancer flash-loan execution simulation", function () 
   before(async function () {
     const net = await ethers.provider.getNetwork();
     expect(net.chainId).to.equal(42161n);
-    const vault = new ethers.Contract(VAULT, ["function getFlashLoanFeePercentage() view returns (uint256)"], ethers.provider);
-    expect(await vault.getFlashLoanFeePercentage()).to.be.gte(0n);
+    const vault = new ethers.Contract(VAULT, ["function getProtocolFeesCollector() view returns (address)"], ethers.provider);
+    const collectorAddress = await vault.getProtocolFeesCollector();
+    expect(collectorAddress).not.to.equal(ethers.ZeroAddress);
+    const collector = new ethers.Contract(collectorAddress, ["function getFlashLoanFeePercentage() view returns (uint256)"], ethers.provider);
+    expect(await collector.getFlashLoanFeePercentage()).to.be.gte(0n);
   });
 
   it("deploys executor and completes a simulated two-router Balancer round trip", async function () {
