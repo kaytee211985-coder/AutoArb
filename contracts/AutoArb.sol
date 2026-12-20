@@ -22,6 +22,7 @@ contract AutoArb is IFlashLoanRecipient {
     bool public paused;
     bool private inFlight;
     mapping(address => bool) public approvedRouter;
+    mapping(address => uint256) public maxLoanAmount;
 
     struct Trade {
         address tokenIn; address tokenOut; address routerBuy; address routerSell;
@@ -31,6 +32,7 @@ contract AutoArb is IFlashLoanRecipient {
 
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     event RouterApproval(address indexed router, bool approved);
+    event MaxLoanAmountChanged(address indexed token, uint256 amount);
     event PauseChanged(bool paused);
     event ArbitrageExecuted(address indexed token, uint256 amount, uint256 fee, uint256 profit);
 
@@ -49,6 +51,11 @@ contract AutoArb is IFlashLoanRecipient {
         emit RouterApproval(router, approved);
     }
     function setPaused(bool value) external onlyOwner { paused = value; emit PauseChanged(value); }
+    function setMaxLoanAmount(address token, uint256 amount) external onlyOwner {
+        require(token != address(0), "ZERO_TOKEN");
+        maxLoanAmount[token] = amount;
+        emit MaxLoanAmountChanged(token, amount);
+    }
     function transferOwnership(address newOwner) external onlyOwner {
         require(newOwner != address(0), "ZERO_OWNER");
         emit OwnershipTransferred(owner, newOwner); owner = newOwner;
@@ -60,6 +67,7 @@ contract AutoArb is IFlashLoanRecipient {
         require(trade.routerBuy != trade.routerSell, "SAME_ROUTER");
         require(approvedRouter[trade.routerBuy] && approvedRouter[trade.routerSell], "ROUTER_NOT_APPROVED");
         require(trade.amount > 0 && trade.minProfit > 0, "ZERO_AMOUNT_OR_PROFIT");
+        require(maxLoanAmount[trade.tokenIn] > 0 && trade.amount <= maxLoanAmount[trade.tokenIn], "LOAN_LIMIT");
         require(trade.deadline >= block.timestamp && trade.deadline <= block.timestamp + 120, "BAD_DEADLINE");
 
         Trade memory request = trade;
