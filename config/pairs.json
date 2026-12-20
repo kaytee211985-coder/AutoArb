@@ -1,7 +1,6 @@
 {
   "pairs": [
     {
-      "pair": "WETH/USDC",
       "tokenIn": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
       "tokenOut": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
       "tokenInSymbol": "WETH",
@@ -14,7 +13,8 @@
         3000,
         10000
       ],
-      "note": "Native Circle USDC on Arbitrum One; not bridged USDC.e."
+      "note": "Native Circle USDC on Arbitrum One; not bridged USDC.e.",
+      "symbol": "WETH/USDC"
     }
   ],
   "pollIntervalMs": 12000,
