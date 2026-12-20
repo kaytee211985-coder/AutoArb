@@ -1,8 +1,30 @@
 {
-  "name":"autoarb","version":"0.1.0","private":true,
-  "description":"Live-capable Arbitrum DEX arbitrage executor using Balancer V2 flash loans",
-  "scripts":{"compile":"hardhat compile","test":"node --test","start":"node src/bot.js","check:rpc":"node src/check-rpc.js","preflight":"node src/preflight.js","deploy:arbitrum":"hardhat run scripts/deploy.js --network arbitrumOne"},
-  "engines":{"node":">=20"},
-  "dependencies":{"@balancer-labs/v2-interfaces":"0.4.0","@uniswap/v3-periphery":"1.4.4","dotenv":"^16.4.7","ethers":"^6.13.5","pino":"^9.6.0","zod":"^3.24.2"},
-  "devDependencies":{"@nomicfoundation/hardhat-toolbox":"^5.0.0","hardhat":"^2.24.2"}
+  "name": "autoarb",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live-capable Arbitrum DEX arbitrage executor using Balancer V2 flash loans",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "node --test",
+    "start": "node src/bot.js",
+    "check:rpc": "node src/check-rpc.js",
+    "preflight": "node src/preflight.js",
+    "deploy:arbitrum": "hardhat run scripts/deploy.js --network arbitrumOne",
+    "verify:arbitrum": "node scripts/verify-arbitrum-venues.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@balancer-labs/v2-interfaces": "0.4.0",
+    "@uniswap/v3-periphery": "1.4.4",
+    "dotenv": "^16.4.7",
+    "ethers": "^6.13.5",
+    "pino": "^9.6.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.24.2"
+  }
 }
