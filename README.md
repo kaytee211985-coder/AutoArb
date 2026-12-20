@@ -47,7 +47,7 @@ The scanner requires `ARB_RPC_URL`, verifies chain ID 42161, and checks router/q
 ## Live execution status
 
 - `contracts/AutoArb.sol` is an unaudited executor draft, not approved for mainnet funds.
-- The current scanner is quote discovery only; net-profit validation, route calldata construction, transaction simulation, nonce/fee management, MEV protection and transaction submission are not implemented.
+- The scanner estimates gas from a configurable gas-unit reserve and live RPC gas price, reads Balancer's on-chain flash-loan fee percentage, applies a configurable slippage reserve, and reports estimated net WETH-denominated returns. This is not transaction simulation; MEV, price movement and execution failure remain unmodeled.
 - The executor's router interfaces must be verified against each selected deployment before any integration is enabled for execution.
 - The `LIVE_TRADING_ENABLED` setting remains false by default.
 - No contract deployment or trade transaction is performed by this setup.
