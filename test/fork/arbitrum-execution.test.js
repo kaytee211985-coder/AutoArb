@@ -4,13 +4,13 @@ const { ethers } = require("hardhat");
 const WETH = "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1";
 const VAULT = "0xBA12222222228d8Ba445958a75a0704d566BF2C8";
 
-async function deployFixture(bonus) {
+async function deployFixture(bonus, tokenName = "MockMintableToken", tokenArgs = []) {
   const [owner] = await ethers.getSigners();
   await ethers.provider.send("hardhat_setBalance", [owner.address, ethers.toBeHex(ethers.parseEther("100"))]);
   const Executor = await ethers.getContractFactory("AutoArb");
   const executor = await Executor.deploy(owner.address);
-  const Token = await ethers.getContractFactory("MockMintableToken");
-  const intermediate = await Token.deploy();
+  const Token = await ethers.getContractFactory(tokenName);
+  const intermediate = await Token.deploy(...tokenArgs);
   const Router = await ethers.getContractFactory("MockSwapRouter");
   const buy = await Router.deploy(true, 0);
   const sell = await Router.deploy(false, bonus);
