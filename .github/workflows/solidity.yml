@@ -19,3 +19,7 @@ jobs:
         env:
           ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
         run: npm run verify:arbitrum
+      - name: Run read-only Arbitrum fork tests
+        env:
+          ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
+        run: npm run test:fork
