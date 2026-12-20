@@ -5,7 +5,7 @@
   "description": "Live-capable Arbitrum DEX arbitrage executor using Balancer V2 flash loans",
   "scripts": {
     "compile": "hardhat compile",
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
     "start": "node src/bot.js",
     "check:rpc": "node src/check-rpc.js",
     "preflight": "node src/preflight.js",
