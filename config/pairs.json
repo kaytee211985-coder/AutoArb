@@ -1,0 +1,23 @@
+{
+  "pairs": [
+    {
+      "pair": "WETH/USDC",
+      "tokenIn": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+      "tokenOut": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+      "tokenInSymbol": "WETH",
+      "tokenOutSymbol": "USDC",
+      "decimalsIn": 18,
+      "decimalsOut": 6,
+      "amountIn": "0.01",
+      "uniswapFeeTiers": [
+        500,
+        3000,
+        10000
+      ],
+      "note": "Native Circle USDC on Arbitrum One; not bridged USDC.e."
+    }
+  ],
+  "pollIntervalMs": 12000,
+  "minGrossSpreadBps": 15,
+  "estimatedGasUnitsPerRoute": 450000
+}
