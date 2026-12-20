@@ -1,0 +1,16 @@
+{
+  "pairs": [
+    {
+      "symbol": "WETH/USDC",
+      "tokenIn": "",
+      "tokenOut": "",
+      "amountIn": "0.01",
+      "decimalsIn": 18,
+      "decimalsOut": 6,
+      "uniswapFeeTiers": [500, 3000, 10000]
+    }
+  ],
+  "pollIntervalMs": 12000,
+  "minGrossSpreadBps": 15,
+  "estimatedGasUnitsPerRoute": 450000
+}
