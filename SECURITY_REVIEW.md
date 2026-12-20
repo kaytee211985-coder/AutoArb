@@ -4,6 +4,15 @@
 **Target:** Arbitrum One, WETH/native-USDC, Balancer V2 flash loans.  
 **Broadcast/deployment:** disabled by default. No wallet secret is stored in the repository.
 
+## Latest CI evidence
+
+- GitHub Actions run `50602005515` completed successfully for commit `88ce0218ce8b3ee77988347f389a20330c89df53`.
+- Unit tests: 10 passed.
+- Solidity compilation: passed (12 Solidity files).
+- Arbitrum One live RPC venue verification: Uniswap V3 and Camelot V3 passed forward and reverse WETH/USDC quotes and router selector checks.
+- Arbitrum fork tests: 14 passed, including the simulated Balancer flash-loan round trip.
+- Dependency audit remains a separate failing/non-blocking job and is not considered resolved.
+
 ## Changes made in this review pass
 
 - Corrected the Uniswap router interface to the documented SwapRouter02 exactInputSingle tuple (no deadline member). The executor checks the deadline before routing.
@@ -16,10 +25,10 @@
 
 ### Critical / blocking
 
-1. **Bidirectional RPC verification and exact router ABI test still in CI.** Forward WETH-to-USDC quotes have passed on Uniswap V3 and Camelot V3. The updated CI additionally verifies reverse quotes and checks selectors in deployed runtime bytecode.
-2. **Second venue enabled after RPC verification, but full route execution remains unproven.** Uniswap V3 and Camelot V3 have both returned live Arbitrum WETH/USDC quotes; their deployed router bytecode contains the expected `exactInputSingle` selectors (`0x04e45aaf` and `0xbc651188`), and Camelot's `factory()` / `WNativeToken()` bindings match the configured deployments. The verifier is being extended to check both quote directions. The executor still needs a complete fork round-trip test using actual venue router contracts before any live route is approved.
-3. **No complete fork execution test.** Current fork tests are read-only. They do not deploy the executor into a fork, impersonate or fund a test owner, execute a Balancer flash loan, or assert full two-leg repayment/profit behavior.
-4. **No independent security audit.** This source has not been audited by a professional smart-contract security firm. Do not fund or use it for live trading.
+1. **RPC quote and router-selector checks passed.** CI confirmed both forward and reverse WETH/USDC quotes for Uniswap V3 and Camelot V3 on Arbitrum One. It verified deployed router bytecode contains Uniswap SwapRouter02 `exactInputSingle` selector `0x04e45aaf` and Camelot Algebra V1.9 selector `0xbc651188`, and checked Camelot's router factory and WNativeToken bindings.
+2. **Two venues are quote-verified, but live-router round-trip remains unproven.** Uniswap V3 and Camelot V3 are enabled for read-only scanning. Both quote directions and router selectors passed. The full flash-loan fork round trip uses mock swap routers with the real Arbitrum Balancer Vault and WETH. A further test must exercise the exact deployed Uniswap/Camelot router contracts with forked state before a real-venue execution can be considered.
+3. **Fork round-trip tests pass, but use mock DEX routers.** CI deployed the executor into an Arbitrum fork and completed a simulated two-router Balancer flash-loan round trip, including repayment and profit assertion. The test also covers callback rejection, reentrancy/admin reentry, no-return tokens, fee-on-transfer rejection, both swap minimums, profit failure and deadline failure. The mock routers do not establish that the real Uniswap/Camelot routers will successfully execute this exact executor calldata.
+4. **No independent security audit.** This source has not been audited by a separate qualified smart-contract security firm. The in-repository engineering review and passing fork tests are not an independent audit. Do not fund or use it for live trading.
 5. **Dependency advisories remain.** The latest recorded `npm audit` reported 51 advisories (including 9 high severity). Non-breaking `npm audit fix` did not remove the high-severity findings; the audit output identifies Hardhat 3 / toolbox migration as a breaking-change path. Do not suppress this finding or treat a passing compile as remediation.
 
 ### High
@@ -46,7 +55,7 @@ A release is blocked until all are true:
 - `npm audit` has no unresolved high-severity advisories, or every remaining advisory is documented with a reviewed mitigation and approved exception.
 - Read-only Arbitrum RPC checks pass for every enabled DEX, including a successful pool lookup and quote.
 - Exact deployed router ABI compatibility is confirmed for each enabled router.
-- A full Arbitrum fork test deploys the executor and exercises a successful flash-loan round trip plus all expected reverts.
+- A full Arbitrum fork test deploys the executor and exercises a successful flash-loan round trip plus expected reverts (passed using mock swap routers). A separate test using the real Uniswap/Camelot router contracts is still required.
 - Independent review resolves all critical/high findings.
 - A human explicitly authorizes deployment and, separately, any live transaction execution.
 
