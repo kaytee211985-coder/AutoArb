@@ -1,0 +1,57 @@
+name: AutoArb read-only paper scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: "Read-only observation duration (5–30 minutes)"
+        required: true
+        default: "30"
+        type: choice
+        options:
+          - "5"
+          - "10"
+          - "15"
+          - "30"
+
+permissions:
+  contents: read
+
+jobs:
+  paper-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Verify read-only Arbitrum RPC and DEX interfaces
+        env:
+          ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
+        run: npm run verify:arbitrum
+      - name: Observe live quotes (no signer, no transactions)
+        shell: bash
+        env:
+          ARB_RPC_URL: https://arb-mainnet.g.alchemy.com/public
+          LOG_LEVEL: info
+          DURATION_MINUTES: ${{ inputs.duration_minutes }}
+        run: |
+          set -o pipefail
+          echo "READ_ONLY=true" | tee paper-scan.txt
+          echo "LIVE_TRADING_ENABLED=false" | tee -a paper-scan.txt
+          echo "duration_minutes=$DURATION_MINUTES" | tee -a paper-scan.txt
+          timeout "${DURATION_MINUTES}m" npm start 2>&1 | tee -a paper-scan.txt || status=$?
+          if [ "${status:-0}" -ne 124 ] && [ "${status:-0}" -ne 0 ]; then
+            exit "$status"
+          fi
+      - name: Upload observation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoarb-paper-scan-${{ github.run_id }}
+          path: paper-scan.txt
+          if-no-files-found: warn
+          retention-days: 14
