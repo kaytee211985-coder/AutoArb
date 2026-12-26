@@ -114,7 +114,7 @@ contract AutoArb is IFlashLoanRecipient {
         uint256 repayment = amounts[0] + feeAmounts[0];
         uint256 requiredBalance = trade.balanceBefore + repayment + trade.minProfit;
         require(IERC20(trade.tokenIn).balanceOf(address(this)) >= requiredBalance, "MIN_PROFIT_NOT_MET");
-        _safeTransfer(trade.tokenIn, address(BALANCER_VAULT), repayment);
+        _safeTransfer(trade.tokenIn, address(_balancerVault()), repayment);
         uint256 profit = IERC20(trade.tokenIn).balanceOf(address(this)) - trade.balanceBefore;
         if (profit > 0) _safeTransfer(trade.tokenIn, owner, profit);
         emit ArbitrageExecuted(trade.tokenIn, amounts[0], feeAmounts[0], profit);
