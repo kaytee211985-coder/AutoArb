@@ -9,9 +9,13 @@ description: Read-only AutoArb supervisor. Summarizes the last 24 hours of simul
 
 Inspect AutoArb simulation results, RPC health telemetry and the configured Arbitrum DEX router registry. Produce a concise operational report and parameter recommendations. This skill is strictly read-only except for the explicit one-time router-baseline initialization command described below.
 
-## Invocation
+## Installation and invocation
 
-Run from the AutoArb repository root:
+For a project-local Hermes install, open a Hermes session from this repository and run `hermes skills trust` once to trust the project skills. Hermes then discovers this skill from `.hermes/skills/flash-arb-supervisor/`; invoke it as `/flash-arb-supervisor` or ask Hermes to use `flash-arb-supervisor`.
+
+For a profile-level reusable install, use `hermes skills install kaytee211985-coder/AutoArb/skills/flash-arb-supervisor`.
+
+Run the report helper from the AutoArb repository root:
 
 ```bash
 node skills/flash-arb-supervisor/scripts/report.mjs
