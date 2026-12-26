@@ -67,4 +67,6 @@ function createCircuitBreaker(env = process.env) {
   return new CircuitBreaker({ minBalanceWei });
 }
 
-module.exports = { CircuitBreaker, createCircuitBreaker };
+const circuitBreaker = createCircuitBreaker();
+
+module.exports = { CircuitBreaker, createCircuitBreaker, circuitBreaker };
