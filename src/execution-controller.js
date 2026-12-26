@@ -1,5 +1,6 @@
 "use strict";
 const { ethers } = require("ethers");
+const { circuitBreaker } = require("./circuit-breaker");
 const ABI = [
   "function executeTrade((address tokenIn,address tokenOut,address routerBuy,address routerSell,uint24 buyFee,uint24 sellFee,bool buyOnAlgebra,bool sellOnAlgebra,uint256 amount,uint256 minProfit,uint256 deadline,uint256 minBuyAmountOut,uint256 minSellAmountOut,uint256 balanceBefore) trade)"
 ];
@@ -40,4 +41,4 @@ async function submitTrade() {
   throw new Error("Broadcast is intentionally not implemented in this release. Review and audit are required first.");
 }
 
-module.exports={buildTradeTransaction,simulateTrade,submitTrade};
+module.exports={buildTradeTransaction,simulateTrade,submitTrade,recordTransactionReceipt,checkBurnerGasBalance};
