@@ -5,13 +5,13 @@ import { ethers } from "ethers";
  * isolated private sequencer submitter. It never broadcasts itself.
  */
 export function createPrivateExecutionController({ readProvider, privateExecutor, gasSafetyBps = 12_000n, maxGasLimit = 1_500_000n }) {
-  if (!readProvider || !privateExecutor || typeof privateExecutor.execute !== "function") {
+  if (!readProvider || !privateExecutor || typeof privateExecutor.execute !== "function" || !ethers.isAddress(privateExecutor.walletAddress)) {
     throw new Error("Read provider and private transaction executor are required");
   }
   if (gasSafetyBps < 10_000n || gasSafetyBps > 20_000n) throw new Error("gasSafetyBps must be between 10000 and 20000");
 
   async function simulateAndExecute({ from, transaction }) {
-    if (!ethers.isAddress(from) || !transaction || !ethers.isAddress(transaction.to) || typeof transaction.data !== "string") {
+    if (!ethers.isAddress(from) || from.toLowerCase() !== privateExecutor.walletAddress.toLowerCase() || !transaction || !ethers.isAddress(transaction.to) || typeof transaction.data !== "string") {
       throw new Error("Valid sender and encoded transaction are required");
     }
     const network = await readProvider.getNetwork();
