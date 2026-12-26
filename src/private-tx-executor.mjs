@@ -113,7 +113,7 @@ export function createPrivateTransactionExecutor({
     }
   }
 
-  return Object.freeze({ execute, endpoint, circuitBreaker });
+  return Object.freeze({ execute, endpoint, circuitBreaker, walletAddress: wallet.address });
 }
 
 export { SEQUENCER_URL };
