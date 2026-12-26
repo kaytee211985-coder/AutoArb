@@ -58,7 +58,7 @@ function createCircuitBreaker(env = process.env) {
   const threshold = env.MIN_BURNER_ETH_BALANCE || DEFAULT_MIN_BURNER_ETH;
   let minBalanceWei;
   try {
-    if (!/^\\d+(\\.\\d{1,18})?$/.test(threshold)) throw new Error("invalid decimal");
+    if (!/^\d+(\.\d{1,18})?$/.test(threshold)) throw new Error("invalid decimal");
     const [whole, fraction = ""] = threshold.split(".");
     minBalanceWei = BigInt(whole) * 10n ** 18n + BigInt((fraction + "0".repeat(18)).slice(0, 18));
   } catch {
