@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "description": "Example telemetry shape; populate with measured RPC probe results.",
+  "records": [
+    {
+      "timestamp": "2026-12-26T12:00:00.000Z",
+      "endpoint": "read-rpc-primary",
+      "latencyMs": 84,
+      "status": "ok",
+      "blockNumber": 123456789
+    }
+  ]
+}
