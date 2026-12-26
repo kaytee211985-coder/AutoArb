@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { ethers } from "ethers";
+import { createRequire } from "node:module";
+const require = createRequire(path.join(ROOT, "package.json"));
+const { ethers } = require("ethers");
 
 const ROOT = process.env.AUTOARB_ROOT || process.cwd();
 const SIM_FILE = path.resolve(ROOT, process.env.SIM_RESULTS_FILE || "logs/sim_results.json");
@@ -199,7 +201,9 @@ async function main() {
   report.routerAudit = audit;
   report.alerts = [];
   if (!fs.existsSync(SIM_FILE)) report.alerts.push("SIM_RESULTS_MISSING");
+  else if (report.simulations.recordsInWindow === 0) report.alerts.push("NO_SIMULATION_RECORDS_IN_LAST_24H");
   if (!fs.existsSync(RPC_HEALTH_FILE)) report.alerts.push("RPC_HEALTH_METRICS_MISSING");
+  else if (report.rpc.samplesInWindow === 0) report.alerts.push("NO_RPC_HEALTH_SAMPLES_IN_LAST_24H");
   if (report.rpc.alert) report.alerts.push("RPC_LATENCY_OVER_250MS");
   if (!baseline) report.alerts.push("ROUTER_BASELINE_MISSING; address/upgrade comparison incomplete");
   for (const change of audit.changes) if (change.type !== "NO_BASELINE") report.alerts.push(change.type + ":" + change.venue);
