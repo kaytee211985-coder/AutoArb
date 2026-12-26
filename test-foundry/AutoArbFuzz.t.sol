@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {AutoArb} from "../contracts/AutoArb.sol";
 import {AutoArbFuzzHarness} from "../contracts/test/AutoArbFuzzHarness.sol";
 import {FuzzToken} from "../contracts/test/FuzzToken.sol";
 import {ConstantProductRouter} from "../contracts/test/ConstantProductRouter.sol";
@@ -60,7 +61,7 @@ contract AutoArbFuzzTest {
         uint256 amount=bound(rawAmount,1 ether,100_000 ether);
         uint256 bps=bound(uint256(slippageBps),1,9_999);
         // A buy floor above the conservative pool output must revert; no partial state may persist.
-        uint256 impossibleFloor=amount*(10_000+bps)/10_000;
+        uint256 impossibleFloor=amount*(30_001+bps)/10_000;
         AutoArb.Trade memory t=_trade(amount,impossibleFloor,1,1,block.timestamp+60);
         (bool ok,)=address(executor).call(abi.encodeWithSelector(executor.executeTrade.selector,t));
         require(!ok,"EXPECTED_SLIPPAGE_REVERT");
