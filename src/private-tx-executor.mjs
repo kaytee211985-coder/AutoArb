@@ -1,0 +1,118 @@
+import { ethers } from "ethers";
+import { CircuitBreaker, parseEth } from "./circuit-breaker.mjs";
+
+const SEQUENCER_URL = "https://arb1-sequencer.arbitrum.io/rpc";
+const AUTHORIZATION = "I_AUTHORIZE_THIS_TRANSACTION";
+
+function assertPrivateSequencerUrl(value) {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.hostname !== "arb1-sequencer.arbitrum.io" || url.pathname !== "/rpc") {
+    throw new Error("Private transaction endpoint must be the Arbitrum One direct sequencer HTTPS endpoint; public fallback is prohibited");
+  }
+  return url.toString();
+}
+
+async function sendRawToPrivateEndpoint(url, rawTx, fetchImpl = fetch) {
+  const response = await fetchImpl(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc:"2.0", id:1, method:"eth_sendRawTransaction", params:[rawTx] })
+  });
+  if (!response.ok) throw new Error(`Private sequencer HTTP error: ${response.status}`);
+  const payload = await response.json();
+  if (payload.error) throw new Error(`Private sequencer rejected transaction: ${payload.error.message || "unknown RPC error"}`);
+  if (typeof payload.result !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(payload.result)) {
+    throw new Error("Private sequencer returned an invalid transaction hash");
+  }
+  return payload.result;
+}
+
+/**
+ * One-shot, fail-closed Arbitrum One transaction submitter.
+ * The read provider is used only for chain state, nonce, fees, balance and receipt polling.
+ * Signed raw transactions are sent only to the direct sequencer endpoint.
+ */
+export function createPrivateTransactionExecutor({
+  readProvider,
+  wallet,
+  privateRpcUrl = process.env.PRIVATE_TX_RPC_URL || SEQUENCER_URL,
+  circuitBreaker = new CircuitBreaker({ minBalanceWei: parseEth(process.env.MIN_BURNER_ETH_BALANCE || "0.005") }),
+  fetchImpl = fetch,
+  receiptTimeoutMs = 90_000,
+  pollIntervalMs = 1_500,
+  maxGasLimit = 1_500_000n
+}) {
+  if (!readProvider || !wallet || typeof wallet.signTransaction !== "function") throw new Error("Read provider and signing wallet are required");
+  const endpoint = assertPrivateSequencerUrl(privateRpcUrl);
+
+  async function execute({ transaction, minBalanceWei = circuitBreaker.minBalanceWei }) {
+    circuitBreaker.assertCanExecute();
+    if (process.env.LIVE_TRADING_ENABLED !== "true" || process.env.AUTOARB_PRIVATE_TX_APPROVED !== AUTHORIZATION) {
+      throw new Error("LIVE_TRADING_ENABLED and explicit AUTOARB_PRIVATE_TX_APPROVED authorization are required");
+    }
+    if (!transaction || !ethers.isAddress(transaction.to) || typeof transaction.data !== "string" || !transaction.data.startsWith("0x")) {
+      throw new Error("Valid transaction target and calldata are required");
+    }
+    const network = await readProvider.getNetwork();
+    if (network.chainId !== 42161n) throw new Error(`Wrong chain: expected Arbitrum One 42161, got ${network.chainId}`);
+    const balance = await readProvider.getBalance(wallet.address);
+    circuitBreaker.checkBalance(balance);
+    if (circuitBreaker.halted || balance < minBalanceWei) throw new Error("Burner balance below gas reserve; execution blocked");
+
+    const feeData = await readProvider.getFeeData();
+    const maxFeePerGas = feeData.maxFeePerGas ?? feeData.gasPrice;
+    const maxPriorityFeePerGas = feeData.maxPriorityFeePerGas ?? 0n;
+    if (!maxFeePerGas || maxFeePerGas <= 0n) throw new Error("Read RPC did not return usable gas pricing");
+    const gasLimit = BigInt(transaction.gasLimit);
+    if (gasLimit <= 0n || gasLimit > maxGasLimit) throw new Error("Transaction gas limit is outside the configured safety cap");
+    const nonce = await readProvider.getTransactionCount(wallet.address, "pending");
+    const tx = {
+      to: transaction.to,
+      data: transaction.data,
+      value: BigInt(transaction.value ?? 0),
+      chainId: 42161,
+      nonce,
+      type: 2,
+      gasLimit,
+      maxFeePerGas,
+      maxPriorityFeePerGas
+    };
+    const rawTx = await wallet.signTransaction(tx);
+    let txHash;
+    try {
+      txHash = await sendRawToPrivateEndpoint(endpoint, rawTx, fetchImpl);
+    } catch (error) {
+      // A timeout/error may occur after the sequencer accepted the raw transaction.
+      // Never retry or fall back to a public endpoint: halt for manual reconciliation.
+      circuitBreaker.trip("PRIVATE_SUBMISSION_RESULT_UNKNOWN_OR_REJECTED");
+      throw error;
+    }
+
+    let receipt;
+    try {
+      receipt = await readProvider.waitForTransaction(txHash, 1, receiptTimeoutMs);
+    } catch (error) {
+      circuitBreaker.trip("RECEIPT_MONITOR_FAILED_AFTER_PRIVATE_SUBMISSION");
+      throw error;
+    }
+    if (!receipt) {
+      circuitBreaker.trip("RECEIPT_TIMEOUT_UNKNOWN_BROADCAST_STATE");
+      throw new Error("No receipt before timeout; breaker opened to prevent duplicate submission");
+    }
+    const result = circuitBreaker.recordReceipt(receipt);
+    const postBalance = await readProvider.getBalance(wallet.address);
+    circuitBreaker.checkBalance(postBalance);
+    return {
+      transactionHash: txHash,
+      blockNumber: receipt.blockNumber,
+      status: Number(receipt.status),
+      gasUsed: receipt.gasUsed?.toString(),
+      burnerBalanceWei: postBalance.toString(),
+      circuitBreaker: result
+    };
+  }
+
+  return Object.freeze({ execute, endpoint, circuitBreaker });
+}
+
+export { SEQUENCER_URL };
