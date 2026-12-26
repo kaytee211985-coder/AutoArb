@@ -36,3 +36,63 @@ test("executor requires explicit live and per-session authorization before any R
   finally { if(oldLive===undefined) delete process.env.LIVE_TRADING_ENABLED; else process.env.LIVE_TRADING_ENABLED=oldLive; if(oldApproval===undefined) delete process.env.AUTOARB_PRIVATE_TX_APPROVED; else process.env.AUTOARB_PRIVATE_TX_APPROVED=oldApproval; }
 });
 test("sequencer endpoint constant is Arbitrum One direct sequencer",()=>assert.equal(SEQUENCER_URL,"https://arb1-sequencer.arbitrum.io/rpc"));
+
+test("private executor feeds mined receipts into breaker and halts on third revert",async()=>{
+  const { ethers }=await import("ethers");
+  const { Wallet }=ethers;
+  const wallet=Wallet.createRandom();
+  let nonce=0;
+  const provider={
+    getNetwork:async()=>({chainId:42161n}),
+    getBalance:async()=>10n**18n,
+    getFeeData:async()=>({maxFeePerGas:1_000_000_000n,maxPriorityFeePerGas:0n}),
+    getTransactionCount:async()=>nonce++,
+    waitForTransaction:async()=>({status:0,blockNumber:123,gasUsed:21000n})
+  };
+  const breaker=new CircuitBreaker({minBalanceWei:1n});
+  const fetchImpl=async(_url,options)=>{
+    const body=JSON.parse(options.body);
+    assert.equal(body.method,"eth_sendRawTransaction");
+    const hash=ethers.keccak256(body.params[0]);
+    return {ok:true,json:async()=>({jsonrpc:"2.0",id:1,result:hash})};
+  };
+  const executor=createPrivateTransactionExecutor({readProvider:provider,wallet,circuitBreaker:breaker,fetchImpl});
+  const oldLive=process.env.LIVE_TRADING_ENABLED, oldApproval=process.env.AUTOARB_PRIVATE_TX_APPROVED;
+  process.env.LIVE_TRADING_ENABLED="true";
+  process.env.AUTOARB_PRIVATE_TX_APPROVED="I_AUTHORIZE_THIS_TRANSACTION";
+  try {
+    const transaction={to:"0x0000000000000000000000000000000000000002",data:"0x1234",gasLimit:100000n};
+    assert.equal((await executor.execute({transaction})).status,0);
+    assert.equal((await executor.execute({transaction})).status,0);
+    assert.equal((await executor.execute({transaction})).status,0);
+    assert.equal(breaker.halted,true);
+    assert.equal(breaker.reason,"THREE_CONSECUTIVE_TRANSACTION_REVERTS");
+    await assert.rejects(executor.execute({transaction}),/CIRCUIT_BREAKER_OPEN/);
+  } finally {
+    if(oldLive===undefined) delete process.env.LIVE_TRADING_ENABLED; else process.env.LIVE_TRADING_ENABLED=oldLive;
+    if(oldApproval===undefined) delete process.env.AUTOARB_PRIVATE_TX_APPROVED; else process.env.AUTOARB_PRIVATE_TX_APPROVED=oldApproval;
+  }
+});
+
+test("ambiguous private submission opens breaker without public fallback",async()=>{
+  const { ethers }=await import("ethers");
+  const wallet=ethers.Wallet.createRandom();
+  const provider={
+    getNetwork:async()=>({chainId:42161n}),getBalance:async()=>10n**18n,
+    getFeeData:async()=>({maxFeePerGas:1_000_000_000n}),getTransactionCount:async()=>0
+  };
+  const breaker=new CircuitBreaker({minBalanceWei:1n});
+  let calls=0;
+  const executor=createPrivateTransactionExecutor({readProvider:provider,wallet,circuitBreaker:breaker,fetchImpl:async()=>{calls++;throw new Error("sequencer timeout");}});
+  const oldLive=process.env.LIVE_TRADING_ENABLED, oldApproval=process.env.AUTOARB_PRIVATE_TX_APPROVED;
+  process.env.LIVE_TRADING_ENABLED="true"; process.env.AUTOARB_PRIVATE_TX_APPROVED="I_AUTHORIZE_THIS_TRANSACTION";
+  try {
+    await assert.rejects(executor.execute({transaction:{to:"0x0000000000000000000000000000000000000002",data:"0x",gasLimit:21000n}}),/sequencer timeout/);
+    assert.equal(calls,1);
+    assert.equal(breaker.halted,true);
+    assert.equal(breaker.reason,"PRIVATE_SUBMISSION_RESULT_UNKNOWN_OR_REJECTED");
+  } finally {
+    if(oldLive===undefined) delete process.env.LIVE_TRADING_ENABLED; else process.env.LIVE_TRADING_ENABLED=oldLive;
+    if(oldApproval===undefined) delete process.env.AUTOARB_PRIVATE_TX_APPROVED; else process.env.AUTOARB_PRIVATE_TX_APPROVED=oldApproval;
+  }
+});
