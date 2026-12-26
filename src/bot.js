@@ -45,7 +45,17 @@ async function main() {
   }
   log.info({ chainId: network.chainId.toString(), venues: venues.map(v => v.id), pairs: config.pairs.length }, "AutoArb quote scanner started; read-only mode, no transaction submission");
 
+  const burnerWallet = process.env.PRIVATE_KEY ? new ethers.Wallet(process.env.PRIVATE_KEY) : null;
+
   async function scanOnce() {
+    if (burnerWallet) {
+      const burnerBalance = await provider.getBalance(burnerWallet.address);
+      const canExecute = circuitBreaker.checkBalance(burnerBalance);
+      if (!canExecute) {
+        log.fatal({ wallet: burnerWallet.address, balanceWei: burnerBalance.toString(), thresholdWei: circuitBreaker.minBalanceWei.toString(), reason: circuitBreaker.reason }, "Circuit breaker open; execution halted");
+        return;
+      }
+    }
     for (const pair of config.pairs) {
       if (!ethers.isAddress(pair.tokenIn) || !ethers.isAddress(pair.tokenOut)) {
         log.warn({ pair: pair.symbol }, "Pair skipped: invalid token addresses");
