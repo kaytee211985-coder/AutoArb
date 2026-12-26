@@ -18,7 +18,8 @@ For a profile-level reusable install, use `hermes skills install kaytee211985-co
 Run the report helper from the AutoArb repository root:
 
 ```bash
-node skills/flash-arb-supervisor/scripts/report.mjs
+node .hermes/skills/flash-arb-supervisor/scripts/report.mjs  # project-local skill
+# For profile-installed copy: node "$HOME/.hermes/skills/flash-arb-supervisor/scripts/report.mjs"
 ```
 
 Optional environment overrides:
