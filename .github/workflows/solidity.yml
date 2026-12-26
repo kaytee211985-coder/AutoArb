@@ -16,6 +16,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Syntax-check Hermes supervisor skill helper
+        run: node --check .hermes/skills/flash-arb-supervisor/scripts/report.mjs
       - run: npm test
       - run: npm run compile
       - name: Verify Arbitrum DEX quote interfaces (read-only)

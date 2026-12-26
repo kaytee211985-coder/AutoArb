@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "description": "Example only. Write actual simulation rows from your simulator; do not fabricate results.",
+  "results": [
+    {
+      "timestamp": "2026-12-26T12:00:00.000Z",
+      "pair": "WETH/USDC",
+      "buyVenue": "uniswap-v3",
+      "sellVenue": "camelot-v3",
+      "spreadBps": 18.5,
+      "gasCostWethWei": "120000000000000",
+      "status": "success",
+      "simulationId": "fork-run-001"
+    }
+  ]
+}
