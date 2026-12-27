@@ -110,7 +110,7 @@ test("breaker state persists and reloads after process restart",()=>{
 
 test("private executor requires an explicit pinned AutoArb contract address",()=>{
   const provider={}; const wallet={address:"0x0000000000000000000000000000000000000001",signTransaction:async()=>"0x"};
-  assert.throws(()=>createPrivateTransactionExecutor({readProvider:provider,wallet,circuitBreaker:new CircuitBreaker({minBalanceWei:0n})}),/pinned AutoArb/);
+  assert.throws(()=>createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",circuitBreaker:new CircuitBreaker({minBalanceWei:0n})}),/pinned AutoArb/);
   const ex=createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",circuitBreaker:new CircuitBreaker({minBalanceWei:0n})});
   assert.equal(ex.allowedTarget,"0x0000000000000000000000000000000000000002");
 });
