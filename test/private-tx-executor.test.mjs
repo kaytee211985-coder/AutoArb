@@ -56,7 +56,7 @@ test("private executor feeds mined receipts into breaker and halts on third reve
     const hash=ethers.keccak256(body.params[0]);
     return {ok:true,json:async()=>({jsonrpc:"2.0",id:1,result:hash})};
   };
-  const executor=createPrivateTransactionExecutor({readProvider:provider,wallet,circuitBreaker:breaker,fetchImpl});
+  const executor=createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",circuitBreaker:breaker,fetchImpl});
   const oldLive=process.env.LIVE_TRADING_ENABLED, oldApproval=process.env.AUTOARB_PRIVATE_TX_APPROVED;
   process.env.LIVE_TRADING_ENABLED="true";
   process.env.AUTOARB_PRIVATE_TX_APPROVED="I_AUTHORIZE_THIS_TRANSACTION";
@@ -83,7 +83,7 @@ test("ambiguous private submission opens breaker without public fallback",async(
   };
   const breaker=new CircuitBreaker({minBalanceWei:1n});
   let calls=0;
-  const executor=createPrivateTransactionExecutor({readProvider:provider,wallet,circuitBreaker:breaker,fetchImpl:async()=>{calls++;throw new Error("sequencer timeout");}});
+  const executor=createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",circuitBreaker:breaker,fetchImpl:async()=>{calls++;throw new Error("sequencer timeout");}});
   const oldLive=process.env.LIVE_TRADING_ENABLED, oldApproval=process.env.AUTOARB_PRIVATE_TX_APPROVED;
   process.env.LIVE_TRADING_ENABLED="true"; process.env.AUTOARB_PRIVATE_TX_APPROVED="I_AUTHORIZE_THIS_TRANSACTION";
   try {
@@ -108,8 +108,9 @@ test("breaker state persists and reloads after process restart",()=>{
   assert.throws(()=>restarted.assertCanExecute(),/CIRCUIT_BREAKER_OPEN/);
 });
 
-test("private executor rejects unpinned contract targets",()=>{
+test("private executor requires an explicit pinned AutoArb contract address",()=>{
   const provider={}; const wallet={address:"0x0000000000000000000000000000000000000001",signTransaction:async()=>"0x"};
+  assert.throws(()=>createPrivateTransactionExecutor({readProvider:provider,wallet,circuitBreaker:new CircuitBreaker({minBalanceWei:0n})}),/pinned AutoArb/);
   const ex=createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",circuitBreaker:new CircuitBreaker({minBalanceWei:0n})});
   assert.equal(ex.allowedTarget,"0x0000000000000000000000000000000000000002");
 });
