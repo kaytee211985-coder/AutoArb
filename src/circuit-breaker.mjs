@@ -1,15 +1,26 @@
 export class CircuitBreaker {
-  constructor({ minBalanceWei, maxConsecutiveReverts = 3 }) {
+  constructor({ minBalanceWei, maxConsecutiveReverts = 3, store = null }) {
     if (typeof minBalanceWei !== "bigint" || minBalanceWei < 0n) throw new TypeError("minBalanceWei must be a non-negative bigint");
     if (!Number.isInteger(maxConsecutiveReverts) || maxConsecutiveReverts < 1) throw new TypeError("maxConsecutiveReverts must be positive");
     this.minBalanceWei = minBalanceWei;
     this.maxConsecutiveReverts = maxConsecutiveReverts;
-    this.consecutiveReverts = 0;
-    this.halted = false;
-    this.reason = null;
+    this.store = store;
+    const saved = store?.load?.();
+    this.consecutiveReverts = saved?.consecutiveReverts ?? 0;
+    this.halted = saved?.halted ?? false;
+    this.reason = saved?.reason ?? null;
   }
-  trip(reason) { this.halted = true; this.reason = reason; }
-  assertCanExecute() { if (this.halted) throw new Error(`CIRCUIT_BREAKER_OPEN:${this.reason}`); }
+  persist() {
+    this.store?.save?.({ halted:this.halted, consecutiveReverts:this.consecutiveReverts, reason:this.reason });
+  }
+  trip(reason) {
+    this.halted = true;
+    this.reason = reason;
+    this.persist();
+  }
+  assertCanExecute() {
+    if (this.halted) throw new Error(`CIRCUIT_BREAKER_OPEN:${this.reason}`);
+  }
   checkBalance(balanceWei) {
     if (typeof balanceWei !== "bigint" || balanceWei < 0n) throw new TypeError("balanceWei must be non-negative bigint");
     if (balanceWei < this.minBalanceWei) this.trip("BURNER_BALANCE_BELOW_GAS_THRESHOLD");
@@ -21,6 +32,7 @@ export class CircuitBreaker {
       this.consecutiveReverts++;
       if (this.consecutiveReverts >= this.maxConsecutiveReverts) this.trip("THREE_CONSECUTIVE_TRANSACTION_REVERTS");
     } else this.consecutiveReverts = 0;
+    this.persist();
     return { halted:this.halted, consecutiveReverts:this.consecutiveReverts, reason:this.reason };
   }
 }
