@@ -9,7 +9,7 @@ test("simulation revert prevents private submission",async()=>{
   let called=false;
   const controller=createPrivateExecutionController({
     readProvider:{getNetwork:async()=>({chainId:42161n}),call:async()=>{throw new Error("SIMULATION_REVERT");},estimateGas:async()=>100000n},
-    privateExecutor:{walletAddress:from,execute:async()=>{called=true;return {};}}
+    privateExecutor:{walletAddress:from,allowedTarget:to,execute:async()=>{called=true;return {};}}
   });
   await assert.rejects(controller.simulateAndExecute({from,transaction:{to,data:"0x1234"}}),/SIMULATION_REVERT/);
   assert.equal(called,false);
