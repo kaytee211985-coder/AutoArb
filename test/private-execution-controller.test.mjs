@@ -28,7 +28,7 @@ test("successful simulation passes padded gas limit to receipt-driven executor",
 test("rejects non-Arbitrum chain before simulation",async()=>{
   const controller=createPrivateExecutionController({
     readProvider:{getNetwork:async()=>({chainId:1n})},
-    privateExecutor:{walletAddress:from,execute:async()=>{throw new Error("must not run");}}
+    privateExecutor:{walletAddress:from,allowedTarget:to,execute:async()=>{throw new Error("must not run");}}
   });
   await assert.rejects(controller.simulateAndExecute({from,transaction:{to,data:"0x"}}),/Arbitrum One/);
 });
