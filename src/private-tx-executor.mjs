@@ -75,7 +75,10 @@ export function createPrivateTransactionExecutor({
       const maxPriorityFeePerGas = feeData.maxPriorityFeePerGas ?? 0n;
       if (!maxFeePerGas || maxFeePerGas <= 0n) throw new Error("Read RPC did not return usable gas pricing");
       const gasLimit = BigInt(transaction.gasLimit);
+      const value = BigInt(transaction.value ?? 0);
+      if (value < 0n) throw new Error("Transaction value cannot be negative");
       if (gasLimit <= 0n || gasLimit > maxGasLimit) throw new Error("Transaction gas limit is outside the configured safety cap");
+      if (balance < minBalanceWei + gasLimit * maxFeePerGas + value) throw new Error("Insufficient burner balance for maximum gas cost plus protected reserve");
       const nonce = await readProvider.getTransactionCount(wallet.address, "pending");
       const rawTx = await wallet.signTransaction({
         to: transaction.to, data: transaction.data, value,
