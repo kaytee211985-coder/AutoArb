@@ -19,7 +19,7 @@ test("successful simulation passes padded gas limit to receipt-driven executor",
   let received;
   const controller=createPrivateExecutionController({
     readProvider:{getNetwork:async()=>({chainId:42161n}),call:async()=>"0x",estimateGas:async()=>100000n},
-    privateExecutor:{walletAddress:from,execute:async(args)=>{received=args;return {status:1};}}
+    privateExecutor:{walletAddress:from,allowedTarget:to,execute:async(args)=>{received=args;return {status:1};}}
   });
   await controller.simulateAndExecute({from,transaction:{to,data:"0x1234"}});
   assert.equal(received.transaction.gasLimit,120000n);
