@@ -1,5 +1,6 @@
 import { ethers } from "ethers";
 import { CircuitBreaker, parseEth } from "./circuit-breaker.mjs";
+import { FileCircuitBreakerStore } from "./circuit-breaker-store.mjs";
 
 const SEQUENCER_URL = "https://arb1-sequencer.arbitrum.io/rpc";
 const AUTHORIZATION = "I_AUTHORIZE_THIS_TRANSACTION";
@@ -40,13 +41,15 @@ async function sendRawToPrivateEndpoint(url, rawTx, fetchImpl = fetch) {
 export function createPrivateTransactionExecutor({
   readProvider,
   wallet,
+  allowedTarget,
   privateRpcUrl = process.env.PRIVATE_TX_RPC_URL || SEQUENCER_URL,
-  circuitBreaker = new CircuitBreaker({ minBalanceWei: parseEth(process.env.MIN_BURNER_ETH_BALANCE || "0.005") }),
+  circuitBreaker = new CircuitBreaker({ minBalanceWei: parseEth(process.env.MIN_BURNER_ETH_BALANCE || "0.005"), store: new FileCircuitBreakerStore(process.env.AUTOARB_BREAKER_STATE_FILE || "logs/private-executor-breaker.json") }),
   fetchImpl = fetch,
   receiptTimeoutMs = 90_000,
   maxGasLimit = 1_500_000n
 }) {
   if (!readProvider || !wallet || typeof wallet.signTransaction !== "function") throw new Error("Read provider and signing wallet are required");
+  if (!ethers.isAddress(allowedTarget)) throw new Error("A pinned AutoArb executor contract address is required");
   const endpoint = assertPrivateSequencerUrl(privateRpcUrl);
   let inFlight = false;
 
@@ -58,7 +61,7 @@ export function createPrivateTransactionExecutor({
       if (process.env.LIVE_TRADING_ENABLED !== "true" || process.env.AUTOARB_PRIVATE_TX_APPROVED !== AUTHORIZATION) {
         throw new Error("LIVE_TRADING_ENABLED and explicit AUTOARB_PRIVATE_TX_APPROVED authorization are required");
       }
-      if (!transaction || !ethers.isAddress(transaction.to) || typeof transaction.data !== "string" || !transaction.data.startsWith("0x")) {
+      if (!transaction || !ethers.isAddress(transaction.to) || transaction.to.toLowerCase() !== allowedTarget.toLowerCase() || typeof transaction.data !== "string" || !transaction.data.startsWith("0x")) {
         throw new Error("Valid transaction target and calldata are required");
       }
       const network = await readProvider.getNetwork();
@@ -75,7 +78,7 @@ export function createPrivateTransactionExecutor({
       if (gasLimit <= 0n || gasLimit > maxGasLimit) throw new Error("Transaction gas limit is outside the configured safety cap");
       const nonce = await readProvider.getTransactionCount(wallet.address, "pending");
       const rawTx = await wallet.signTransaction({
-        to: transaction.to, data: transaction.data, value: BigInt(transaction.value ?? 0),
+        to: transaction.to, data: transaction.data, value,
         chainId: 42161, nonce, type: 2, gasLimit, maxFeePerGas, maxPriorityFeePerGas
       });
 
@@ -113,7 +116,7 @@ export function createPrivateTransactionExecutor({
     }
   }
 
-  return Object.freeze({ execute, endpoint, circuitBreaker, walletAddress: wallet.address });
+  return Object.freeze({ execute, endpoint, circuitBreaker, walletAddress: wallet.address, allowedTarget });
 }
 
 export { SEQUENCER_URL };
