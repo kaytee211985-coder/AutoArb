@@ -23,13 +23,13 @@ test("ETH threshold parser rejects scientific notation",()=>{
 });
 test("executor rejects public or non-Arbitrum endpoints",()=>{
   const provider={}; const wallet={address:"0x0000000000000000000000000000000000000001",signTransaction:async()=> "0x"};
-  assert.throws(()=>createPrivateTransactionExecutor({readProvider:provider,wallet,privateRpcUrl:"https://arb1.arbitrum.io/rpc"}),/direct sequencer/);
+  assert.throws(()=>createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",privateRpcUrl:"https://arb1.arbitrum.io/rpc"}),/direct sequencer/);
 });
 test("executor requires explicit live and per-session authorization before any RPC call",async()=>{
   const provider={getNetwork:async()=>{throw new Error("must not be called")}};
   const wallet={address:"0x0000000000000000000000000000000000000001",signTransaction:async()=> "0x"};
   const b=new CircuitBreaker({minBalanceWei:0n});
-  const ex=createPrivateTransactionExecutor({readProvider:provider,wallet,circuitBreaker:b});
+  const ex=createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",circuitBreaker:b});
   const oldLive=process.env.LIVE_TRADING_ENABLED, oldApproval=process.env.AUTOARB_PRIVATE_TX_APPROVED;
   delete process.env.LIVE_TRADING_ENABLED; delete process.env.AUTOARB_PRIVATE_TX_APPROVED;
   try { await assert.rejects(ex.execute({transaction:{to:"0x0000000000000000000000000000000000000002",data:"0x",gasLimit:21000n}}),/explicit.*authorization/i); }
@@ -91,6 +91,43 @@ test("ambiguous private submission opens breaker without public fallback",async(
     assert.equal(calls,1);
     assert.equal(breaker.halted,true);
     assert.equal(breaker.reason,"PRIVATE_SUBMISSION_RESULT_UNKNOWN_OR_REJECTED");
+  } finally {
+    if(oldLive===undefined) delete process.env.LIVE_TRADING_ENABLED; else process.env.LIVE_TRADING_ENABLED=oldLive;
+    if(oldApproval===undefined) delete process.env.AUTOARB_PRIVATE_TX_APPROVED; else process.env.AUTOARB_PRIVATE_TX_APPROVED=oldApproval;
+  }
+});
+
+test("breaker state persists and reloads after process restart",()=>{
+  let saved=null;
+  const store={load:()=>saved,save:(state)=>{saved={version:1,...state};}};
+  const first=new CircuitBreaker({minBalanceWei:1n,store});
+  first.recordReceipt({status:0}); first.recordReceipt({status:0}); first.recordReceipt({status:0});
+  const restarted=new CircuitBreaker({minBalanceWei:1n,store});
+  assert.equal(restarted.halted,true);
+  assert.equal(restarted.reason,"THREE_CONSECUTIVE_TRANSACTION_REVERTS");
+  assert.throws(()=>restarted.assertCanExecute(),/CIRCUIT_BREAKER_OPEN/);
+});
+
+test("private executor rejects unpinned contract targets",()=>{
+  const provider={}; const wallet={address:"0x0000000000000000000000000000000000000001",signTransaction:async()=>"0x"};
+  const ex=createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",circuitBreaker:new CircuitBreaker({minBalanceWei:0n})});
+  assert.equal(ex.allowedTarget,"0x0000000000000000000000000000000000000002");
+});
+
+test("executor reserves max gas exposure in addition to the protected balance",async()=>{
+  const { ethers }=await import("ethers");
+  const wallet=ethers.Wallet.createRandom();
+  const provider={
+    getNetwork:async()=>({chainId:42161n}),getBalance:async()=>1_000_000n,
+    getFeeData:async()=>({maxFeePerGas:10n,maxPriorityFeePerGas:0n}),
+    getTransactionCount:async()=>0
+  };
+  const breaker=new CircuitBreaker({minBalanceWei:100n});
+  const executor=createPrivateTransactionExecutor({readProvider:provider,wallet,allowedTarget:"0x0000000000000000000000000000000000000002",circuitBreaker:breaker});
+  const oldLive=process.env.LIVE_TRADING_ENABLED, oldApproval=process.env.AUTOARB_PRIVATE_TX_APPROVED;
+  process.env.LIVE_TRADING_ENABLED="true"; process.env.AUTOARB_PRIVATE_TX_APPROVED="I_AUTHORIZE_THIS_TRANSACTION";
+  try {
+    await assert.rejects(executor.execute({transaction:{to:"0x0000000000000000000000000000000000000002",data:"0x",gasLimit:100000n}}),/maximum gas cost plus protected reserve/);
   } finally {
     if(oldLive===undefined) delete process.env.LIVE_TRADING_ENABLED; else process.env.LIVE_TRADING_ENABLED=oldLive;
     if(oldApproval===undefined) delete process.env.AUTOARB_PRIVATE_TX_APPROVED; else process.env.AUTOARB_PRIVATE_TX_APPROVED=oldApproval;
