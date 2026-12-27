@@ -1,0 +1,15 @@
+[profile.default]
+src = "contracts"
+test = "test-foundry"
+out = "out"
+cache_path = "cache_forge"
+libs = ["node_modules"]
+solc_version = "0.8.24"
+optimizer = true
+optimizer_runs = 300
+fuzz.runs = 512
+verbosity = 2
+
+remappings = [
+  "@balancer-labs/v2-interfaces/=node_modules/@balancer-labs/v2-interfaces/"
+]

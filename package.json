@@ -5,13 +5,14 @@
   "description": "Live-capable Arbitrum DEX arbitrage executor using Balancer V2 flash loans",
   "scripts": {
     "compile": "hardhat build",
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js test/*.test.mjs",
     "start": "node src/bot.js",
     "check:rpc": "node src/check-rpc.js",
     "preflight": "node src/preflight.js",
     "deploy:arbitrum": "hardhat run scripts/deploy.mjs --network arbitrumOne",
     "verify:arbitrum": "node scripts/verify-arbitrum-venues.js",
-    "test:fork": "ARB_FORK_TEST=true hardhat test --network arbitrumFork test/fork/*.mjs"
+    "test:fork": "ARB_FORK_TEST=true hardhat test --network arbitrumFork test/fork/*.mjs",
+    "test:foundry": "forge test --fuzz-runs 512 -vvv"
   },
   "engines": {
     "node": ">=22.13.0"

@@ -17,6 +17,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+      - name: Run Foundry unit and fuzz tests
+        run: forge test --fuzz-runs 512 -vvv
       - run: npm run compile
       - name: Verify Arbitrum DEX quote interfaces (read-only)
         env:
